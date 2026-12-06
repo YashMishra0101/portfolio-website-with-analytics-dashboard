@@ -2,9 +2,12 @@ import { useState, useEffect } from "react";
 import { collection, query, orderBy, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { tsToDate, formatTimestamp } from "../utils/timestamp";
+import { getVisitRangeStart, useVisitTimeRange } from "../utils/visitTimeRanges";
+import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
 
 export default function Visitors() {
   const [visits, setVisits] = useState([]);
+  const [timeRange, setTimeRange] = useVisitTimeRange("recent-visitors");
 
   useEffect(() => {
     const q = query(collection(db, "visits"), orderBy("timestamp", "desc"));
@@ -25,33 +28,41 @@ export default function Visitors() {
     );
     return () => unsub();
   }, []);
-
-
+  const startTime = getVisitRangeStart(timeRange);
+  const visibleVisits = startTime
+    ? visits.filter((visit) => {
+      const date = tsToDate(visit.timestamp, null);
+      return date && date >= startTime;
+    })
+    : visits;
 
   return (
     <div className="space-y-2.5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:justify-between sm:items-end gap-1.5 pb-1">
+      <div className="flex flex-col lg:flex-row lg:justify-between lg:items-end gap-3 pb-1">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h1 className="tactical-header text-sm md:text-base tracking-normal md:tracking-widest">
               Recent Visitors
             </h1>
             <span className="px-1.5 py-0.5 bg-zinc-800 border border-zinc-700 text-zinc-400 text-[10px] font-mono">
-              Total Visitors: <span className="text-zinc-200 font-bold">{visits.length}</span>
+              {startTime ? "Visitors in Range" : "Total Visitors"}: <span className="text-zinc-200 font-bold">{visibleVisits.length}</span>
             </span>
           </div>
           <p className="text-zinc-600 text-[9px] font-mono uppercase">Real-time List</p>
         </div>
-        <div className="flex gap-1.5 items-center px-1.5 py-0.5 bg-emerald-900/10 border border-emerald-900/30 text-emerald-500 text-[9px] font-bold uppercase tracking-widest w-fit">
-          <div className="w-1 h-1 bg-emerald-500 animate-pulse"></div>
-          Monitoring Active
+        <div className="flex min-w-0 flex-col items-start lg:items-end gap-1.5">
+          <VisitTimeRangeFilter label="Recent visitors time range" value={timeRange} onChange={setTimeRange} />
+          <div className="flex gap-1.5 items-center px-1.5 py-0.5 bg-emerald-900/10 border border-emerald-900/30 text-emerald-500 text-[9px] font-bold uppercase tracking-widest w-fit">
+            <div className="w-1 h-1 bg-emerald-500 animate-pulse"></div>
+            Monitoring Active
+          </div>
         </div>
       </div>
 
       {/* Visitor Cards */}
       <div className="space-y-2">
-        {visits.map((v) => (
+        {visibleVisits.map((v) => (
           <div
             key={v.id}
             className="tactical-card px-3 py-2.5 border-l-2 border-l-emerald-700 hover:border-l-emerald-500 transition-colors"
@@ -112,17 +123,17 @@ export default function Visitors() {
       </div>
 
       {/* Empty State */}
-      {visits.length === 0 && (
+      {visibleVisits.length === 0 && (
         <div className="tactical-card p-5 text-center">
-          <p className="text-zinc-500 text-[11px] font-mono">No visitor records found</p>
+          <p className="text-zinc-500 text-[11px] font-mono">{startTime ? "No visitor records in this time range" : "No visitor records found"}</p>
         </div>
       )}
 
       {/* Summary */}
-      {visits.length > 0 && (
+      {visibleVisits.length > 0 && (
         <div className="text-center pt-1">
           <p className="text-zinc-600 text-[9px] font-mono uppercase">
-            Showing {visits.length} visitor{visits.length !== 1 ? "s" : ""}
+            Showing {visibleVisits.length} visitor{visibleVisits.length !== 1 ? "s" : ""}
           </p>
         </div>
       )}

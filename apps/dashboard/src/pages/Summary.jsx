@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { collection, query, orderBy, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { tsToDate } from "../utils/timestamp";
+import { getVisitRangeStart, useVisitTimeRange, VISIT_TIME_RANGES } from "../utils/visitTimeRanges";
+import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
 import {
   Users,
   Smartphone,
@@ -59,7 +61,7 @@ const PIE_COLORS = [
 ];
 
 export default function Summary() {
-  const [timeRange, setTimeRange] = useState("Total");
+  const [timeRange, setTimeRange] = useVisitTimeRange("analytics");
   const [, setAllTimeTotal] = useState(0);
   const [error, setError] = useState(null);
   const [, setLoading] = useState(true);
@@ -98,38 +100,7 @@ export default function Summary() {
         setAllTimeTotal(allData.length);
 
         // 2. Filter by Time Range (for stats cards)
-        const now = new Date();
-        let startTime = new Date();
-
-        switch (timeRange) {
-          case "24h":
-            startTime = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-            break;
-          case "7d":
-            startTime.setDate(now.getDate() - 7);
-            break;
-          case "15d":
-            startTime.setDate(now.getDate() - 15);
-            break;
-          case "30d":
-            startTime.setDate(now.getDate() - 30);
-            break;
-          case "3m":
-            startTime.setMonth(now.getMonth() - 3);
-            break;
-          case "6m":
-            startTime.setMonth(now.getMonth() - 6);
-            break;
-          case "1y":
-            startTime.setFullYear(now.getFullYear() - 1);
-            break;
-          case "Total":
-            startTime = new Date(0); // Epoch start
-            break;
-          default:
-            startTime = new Date(0);
-        }
-
+        const startTime = getVisitRangeStart(timeRange) ?? new Date(0);
         const filteredData = allData.filter((d) => d.createdAt >= startTime);
 
         // Calc Stats (Based on FILTERED Data)
@@ -251,33 +222,7 @@ export default function Summary() {
     return () => unsub();
   }, [timeRange]);
 
-  const FilterButton = ({ range }) => (
-    <button
-      onClick={() => setTimeRange(range)}
-      className={`
-        px-3 py-1 text-[10px] font-mono uppercase transition-all whitespace-nowrap border
-        ${timeRange === range
-          ? "bg-emerald-600/90 text-white font-bold border-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.3)]"
-          : "text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800 border-transparent hover:border-zinc-700"
-        }
-      `}
-    >
-      {range === "Total" ? "Total Interaction" : range}
-    </button>
-  );
-
-  const graphFilterOptions = [
-    { value: "Total", label: "All Time" },
-    { value: "24h", label: "24 Hours" },
-    { value: "7d", label: "7 Days" },
-    { value: "15d", label: "15 Days" },
-    { value: "30d", label: "30 Days" },
-    { value: "3m", label: "3 Months" },
-    { value: "6m", label: "6 Months" },
-    { value: "1y", label: "1 Year" },
-  ];
-
-  const timeRangeLabel = graphFilterOptions.find((opt) => opt.value === timeRange)?.label || timeRange;
+  const timeRangeLabel = VISIT_TIME_RANGES.find((opt) => opt.value === timeRange)?.label || timeRange;
 
   return (
     <div className="space-y-6">
@@ -307,13 +252,7 @@ export default function Summary() {
         </div>
 
         {/* Filter Controls (Top) */}
-        <div className="flex bg-zinc-950/50 border border-zinc-800/50 rounded-sm p-1 overflow-x-auto max-w-full gap-0.5 backdrop-blur-sm">
-          {["Total", "24h", "7d", "15d", "30d", "3m", "6m", "1y"].map(
-            (range) => (
-              <FilterButton key={`top-${range}`} range={range} />
-            )
-          )}
-        </div>
+        <VisitTimeRangeFilter label="Analytics time range" value={timeRange} onChange={setTimeRange} />
       </div>
 
       {/* Error Banner */}
