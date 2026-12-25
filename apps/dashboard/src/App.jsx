@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -83,6 +84,27 @@ const AuthLoadingScreen = () => (
 // Firebase invalidates the token (e.g. password change, account deletion).
 const ProtectedRoute = ({ children }) => {
   const { user, loading } = useAuth();
+  let securityVerified = false;
+  try {
+    securityVerified = localStorage.getItem("securityKeyVerified") === "true";
+  } catch {
+    securityVerified = false;
+  }
+
+  useEffect(() => {
+    if (!loading && user && !securityVerified) {
+      signOut(auth)
+        .then(() => {
+          try {
+            localStorage.removeItem("securityKeyVerified");
+          } catch {
+            // ignore storage errors
+          }
+          clearStoredAdminSession();
+        })
+        .catch(console.error);
+    }
+  }, [loading, user, securityVerified]);
 
   // Loading is handled globally by AppRoutes — this is a safety fallback only
   if (loading) {
@@ -99,16 +121,7 @@ const ProtectedRoute = ({ children }) => {
   }
 
   // Firebase session exists but security key was never verified in this browser
-  // (handles the case where cookies/storage were cleared for securityKeyVerified only)
-  const securityVerified = localStorage.getItem("securityKeyVerified");
-
-  if (securityVerified !== "true") {
-    // Sign out cleanly so Firebase session is also cleared
-    signOut(auth).then(() => {
-      localStorage.removeItem("securityKeyVerified");
-      clearStoredAdminSession();
-    }).catch(console.error);
-
+  if (!securityVerified) {
     return <Navigate to="/" replace />;
   }
 

@@ -11,13 +11,23 @@ function GitHubCard({ label, src, profileUrl, className = "" }) {
       {status === "unavailable" ? (
         <div className="text-center text-sm text-sub">
           <p>{label} is currently unavailable.</p>
-          {profileUrl && <a className="text-accent underline" href={profileUrl}>View GitHub profile</a>}
+          {profileUrl && (
+            <a
+              className="text-accent underline"
+              href={profileUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View GitHub profile
+            </a>
+          )}
         </div>
       ) : (
         <img
           src={src}
           alt={label}
           loading="lazy"
+          referrerPolicy="no-referrer"
           className="w-full h-full object-contain transition-all duration-500 group-hover:scale-105 relative z-10"
           onLoad={() => setStatus("loaded")}
           onError={() => setStatus("unavailable")}

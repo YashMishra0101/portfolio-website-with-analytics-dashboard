@@ -10,6 +10,63 @@ import {
 const CONTENT_DOC_COLLECTION = "portfolio";
 const CONTENT_DOC_ID = "config";
 
+function isValidHttpUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function isValidRelativeOrHttpUrl(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return true;
+  }
+  return isValidHttpUrl(trimmed);
+}
+
+function isValidEmail(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  return trimmed.length <= 254 && /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed);
+}
+
+function validateContentUrls(data) {
+  const errors = [];
+  if (data.profilePhotoUrl?.trim() && !isValidRelativeOrHttpUrl(data.profilePhotoUrl)) {
+    errors.push("Profile photo URL must start with https://, http://, or /");
+  }
+  if (data.resumeUrl?.trim() && !isValidRelativeOrHttpUrl(data.resumeUrl)) {
+    errors.push("Resume URL must start with https://, http://, or /");
+  }
+  for (const key of ["github", "linkedin", "twitter"]) {
+    const val = data.socials?.[key];
+    if (val?.trim() && !isValidHttpUrl(val)) {
+      errors.push(`${key} URL must start with https:// or http://`);
+    }
+  }
+  if (data.socials?.email?.trim() && !isValidEmail(data.socials.email)) {
+    errors.push("Email address is invalid");
+  }
+  (data.projects || []).forEach((p, idx) => {
+    if (p?.link?.trim() && !isValidHttpUrl(p.link)) {
+      errors.push(`Project #${idx + 1} link must start with https:// or http://`);
+    }
+  });
+  (data.openSourceContributions || []).forEach((item, idx) => {
+    if (item?.link?.trim() && !isValidHttpUrl(item.link)) {
+      errors.push(`Contribution #${idx + 1} link must start with https:// or http://`);
+    }
+  });
+  return errors;
+}
+
 // ─── Canonical default shape (must mirror App.jsx DEFAULT_CONFIG) ─────────────
 const DEFAULT_CONTENT = {
   // Identity
@@ -236,6 +293,15 @@ export default function ContentManager() {
   // ── Persist ──────────────────────────────────────────────────────────────────
   const handleSave = async (e) => {
     e.preventDefault();
+    const validationErrors = validateContentUrls(content);
+    if (validationErrors.length > 0) {
+      setNotification({
+        type: "error",
+        text: validationErrors[0],
+        durationMs: 4000,
+      });
+      return;
+    }
     setSaving(true);
     setNotification({ type: "", text: "", durationMs: 0 });
     try {
@@ -396,17 +462,18 @@ export default function ContentManager() {
             <div className="flex flex-col items-center gap-3">
               <p className="text-[9px] text-zinc-600 font-mono uppercase tracking-widest self-start">Live Preview</p>
               <div className="w-32 h-32 rounded-full overflow-hidden border-2 border-zinc-700 bg-zinc-900 flex items-center justify-center">
-                {content.profilePhotoUrl?.trim() ? (
+                {isValidRelativeOrHttpUrl(content.profilePhotoUrl) ? (
                   <img
-                    src={content.profilePhotoUrl}
+                    src={content.profilePhotoUrl.trim()}
                     alt="Profile preview"
+                    referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                     onError={(e) => { e.target.style.display = "none"; e.target.nextSibling.style.display = "flex"; }}
                   />
                 ) : null}
                 <div
                   className="w-full h-full flex items-center justify-center"
-                  style={{ display: content.profilePhotoUrl?.trim() ? "none" : "flex" }}
+                  style={{ display: isValidRelativeOrHttpUrl(content.profilePhotoUrl) ? "none" : "flex" }}
                 >
                   <Image size={28} className="text-zinc-700" />
                 </div>

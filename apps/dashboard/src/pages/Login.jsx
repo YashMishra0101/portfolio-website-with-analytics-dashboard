@@ -72,18 +72,21 @@ export default function Login() {
     const ipData = await (async () => {
       try {
         const res = await fetch("https://ipapi.co/json/");
+        if (!res.ok) throw new Error("ipapi failed");
         return await res.json();
-      } catch (_e) {
+      } catch {
         try {
           const res = await fetch("https://api.db-ip.com/v2/free/self");
+          if (!res.ok) throw new Error("db-ip failed");
           const d = await res.json();
           return { ip: d.ipAddress, city: d.city, country_name: d.countryName };
-        } catch (_e2) {
+        } catch {
           try {
             const res = await fetch("https://api.ipify.org?format=json");
+            if (!res.ok) throw new Error("ipify failed");
             const d = await res.json();
             return { ip: d.ip };
-          } catch (_e3) {
+          } catch {
             return { ip: "unknown" };
           }
         }
@@ -159,6 +162,7 @@ export default function Login() {
       const keyDoc = await getDoc(doc(db, "adminSecurityKey", "adminKey"));
 
       if (!keyDoc.exists()) {
+        isSubmittingRef.current = false;
         setSecurityKeyError("Security configuration error. Contact administrator.");
         setLoading(false);
         return;
@@ -250,7 +254,12 @@ export default function Login() {
 
   const handleBackToLogin = async () => {
     await signOut(auth);
-    localStorage.removeItem("securityKeyVerified");
+    try {
+      localStorage.removeItem("securityKeyVerified");
+      sessionStorage.removeItem("securityKeyVerified");
+    } catch {
+      // ignore storage errors
+    }
     clearStoredAdminSession();
     setStatus("idle");
     setSecurityKey("");
@@ -306,6 +315,7 @@ export default function Login() {
                 <input
                   type="password"
                   required
+                  autoComplete="one-time-code"
                   className="tactical-input"
                   placeholder="Enter your security key"
                   value={securityKey}
@@ -401,6 +411,7 @@ export default function Login() {
                   <input
                     type="email"
                     required
+                    autoComplete="username"
                     className="tactical-input"
                     placeholder="Email"
                     value={formData.email}
@@ -417,6 +428,7 @@ export default function Login() {
                   <input
                     type="password"
                     required
+                    autoComplete="current-password"
                     className="tactical-input"
                     placeholder="PASSWORD"
                     value={formData.pass}

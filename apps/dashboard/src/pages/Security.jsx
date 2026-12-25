@@ -11,8 +11,19 @@ import { db } from "../firebase";
 import { tsToDate, formatTimestamp } from "../utils/timestamp";
 import { getDisplayModeLabel } from "../utils/sessionIdentity";
 
+const ADMIN_TTL = 30 * 24 * 60 * 60 * 1000; // 30 days in ms
+
+function getSafeMapsUrl(location) {
+  const lat = Number(location?.lat);
+  const lng = Number(location?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+  return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`;
+}
+
 export default function Security() {
   const [logs, setLogs] = useState([]);
+  const [now] = useState(() => Date.now());
 
   useEffect(() => {
     const q = query(
@@ -44,10 +55,7 @@ export default function Security() {
    * A device is considered active if it has at least one active, unexpired session.
    * Devices are uniquely identified by a combination of their IP address, OS, and model/browser.
    */
-  const ADMIN_TTL = 30 * 24 * 60 * 60 * 1000; // 30 days in ms
-
   const activeDeviceCount = useMemo(() => {
-    const now = Date.now();
     const sessionEvents = logs.filter(
       (log) =>
         (log.action === "LOGIN" || log.action === "LOGOUT") &&
@@ -100,7 +108,7 @@ export default function Security() {
     }
 
     return activeDevices.size;
-  }, [logs]);
+  }, [logs, now]);
 
 
 
@@ -244,11 +252,11 @@ export default function Security() {
                     (ESTIMATED LOCATION)
                   </span>
                 </p>
-                {log.location ? (
+                {getSafeMapsUrl(log.location) ? (
                   <a
-                    href={`https://www.google.com/maps?q=${log.location.lat},${log.location.lng}`}
+                    href={getSafeMapsUrl(log.location)}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-emerald-500 hover:text-emerald-400 text-xs flex items-center gap-1"
                   >
                     <MapPin size={12} />
@@ -343,11 +351,11 @@ export default function Security() {
                   {log.ip}
                 </td>
                 <td className="px-4 py-2 text-[11px] align-top">
-                  {log.location ? (
+                  {getSafeMapsUrl(log.location) ? (
                     <a
-                      href={`https://www.google.com/maps?q=${log.location.lat},${log.location.lng}`}
+                      href={getSafeMapsUrl(log.location)}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="text-emerald-600 hover:text-emerald-500 hover:underline flex items-center gap-1"
                     >
                       <MapPin size={12} />

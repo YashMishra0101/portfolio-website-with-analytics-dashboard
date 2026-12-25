@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   collection,
   query,
@@ -140,7 +140,7 @@ export default function Analytics() {
   };
 
   // Helper to generate trend data grouped by date
-  const generateTrendData = (visits, range) => {
+  const generateTrendData = useCallback((visits, range) => {
     const filteredVisits = filterByTimeRange(visits, range);
 
     if (filteredVisits.length === 0) return [];
@@ -162,11 +162,7 @@ export default function Analytics() {
       .sort(([a], [b]) => a.localeCompare(b))
       .slice(-20)
       .map(([, { label, count }]) => ({ name: label, value: count }));
-  };
-
-
-  // Store raw visits for graph filtering
-  const [rawVisits, setRawVisits] = useState([]);
+  }, []);
 
   useEffect(() => {
     const q = query(
@@ -176,7 +172,6 @@ export default function Analytics() {
     );
     const unsub = onSnapshot(q, (snapshot) => {
       const raw = snapshot.docs.map((doc) => doc.data());
-      setRawVisits(raw);
 
       const countries = {};
       raw.forEach((d) => {
@@ -194,7 +189,9 @@ export default function Analytics() {
         if (r.includes("http"))
           try {
             r = new URL(r).hostname.replace("www.", "");
-          } catch (_e) { }
+          } catch {
+            // keep original referrer
+          }
         sources[r] = (sources[r] || 0) + 1;
       });
       const source = Object.entries(sources)
@@ -229,7 +226,7 @@ export default function Analytics() {
       });
     });
     return () => unsub();
-  }, [graphFilter]);
+  }, [graphFilter, generateTrendData]);
 
   return (
     <div className="space-y-6">
@@ -350,7 +347,7 @@ export default function Analytics() {
                 ))
               }
             </Geographies>
-            {data.geo.map((country, i) => {
+            {data.geo.map((country) => {
               const coordsMap = {
                 India: [78.9629, 20.5937],
                 USA: [-95.7129, 37.0902],
@@ -492,7 +489,7 @@ export default function Analytics() {
                   paddingAngle={5}
                   dataKey="value"
                   stroke="none"
-                  label={({ name, percent }) => `${(percent * 100).toFixed(0)}%`}
+                  label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
                   labelLine={false}
                 >
                   {data.os.map((entry, index) => (

@@ -13,19 +13,7 @@ import {
   Radar,
   Monitor,
   AlertTriangle,
-  Cpu,
-  Map as MapIcon,
 } from "lucide-react";
-import {
-  ComposableMap,
-  Geographies,
-  Geography,
-  Marker,
-  Sphere,
-  Graticule,
-} from "react-simple-maps";
-
-const geoUrl = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
 
 import {
   ResponsiveContainer,
@@ -162,7 +150,7 @@ export default function Summary() {
             } else if (r.startsWith("android-app://")) {
               r = r.split("//")[1].split("/")[0]; // extract package name
             }
-          } catch (_e) {
+          } catch {
             // keep original if parse fails
           }
           sources[r] = (sources[r] || 0) + 1;
@@ -444,7 +432,7 @@ export default function Summary() {
                       endAngle={-270}
                       dataKey="value"
                       stroke="none"
-                      label={({ _name, percent }) => `${(percent * 100).toFixed(0)}%`}
+                      label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
                       labelLine={false}
                     >
                       {stats.os.map((_entry, index) => (
@@ -474,7 +462,7 @@ export default function Summary() {
                       iconType="rect"
                       iconSize={12}
                       wrapperStyle={{ paddingTop: '16px' }}
-                      formatter={(value, _entry) => {
+                      formatter={(value) => {
                         const total = stats.os.reduce((sum, item) => sum + item.value, 0);
                         const itemData = stats.os.find(item => item.name === value);
                         const percent = total > 0 && itemData ? ((itemData.value / total) * 100).toFixed(0) : 0;

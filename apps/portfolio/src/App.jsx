@@ -105,23 +105,58 @@ const DEFAULT_CONFIG = {
   openSourceContributions: [],
 };
 
+/** Validate an external http(s) URL; returns trimmed URL or null. */
+function isValidHttpUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function safeExternalUrl(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return isValidHttpUrl(trimmed) ? trimmed : null;
+}
+
+/** Allow single-slash relative paths (not protocol-relative //) or http(s) URLs. */
+function safeRelativeOrHttpUrl(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return trimmed;
+  }
+  return isValidHttpUrl(trimmed) ? trimmed : null;
+}
+
+/** Allow only plain email addresses (blocks mailto: header/query injection). */
+function safeEmail(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 254) return null;
+  return /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed) ? trimmed : null;
+}
+
 /** Safely merge Firestore data with defaults so no field is ever undefined */
 function mergeConfig(firebaseData) {
-  const isValidHttpUrl = (value) => {
-    if (typeof value !== "string") return false;
-    try {
-      const parsed = new URL(value.trim());
-      return parsed.protocol === "http:" || parsed.protocol === "https:";
-    } catch {
-      return false;
-    }
-  };
+  const rawSocials = { ...DEFAULT_CONFIG.socials, ...(firebaseData.socials || {}) };
 
   return {
     ...DEFAULT_CONFIG,
     ...firebaseData,
+    profilePhotoUrl: safeRelativeOrHttpUrl(firebaseData.profilePhotoUrl ?? DEFAULT_CONFIG.profilePhotoUrl) || "",
+    resumeUrl: safeRelativeOrHttpUrl(firebaseData.resumeUrl ?? DEFAULT_CONFIG.resumeUrl) || "",
     labels: { ...DEFAULT_CONFIG.labels, ...(firebaseData.labels || {}) },
-    socials: { ...DEFAULT_CONFIG.socials, ...(firebaseData.socials || {}) },
+    socials: {
+      github: safeExternalUrl(rawSocials.github) || "",
+      linkedin: safeExternalUrl(rawSocials.linkedin) || "",
+      twitter: safeExternalUrl(rawSocials.twitter) || "",
+      email: safeEmail(rawSocials.email) || "",
+    },
     sections: { ...DEFAULT_CONFIG.sections, ...(firebaseData.sections || {}) },
     experience: Array.isArray(firebaseData.experience)
       ? firebaseData.experience.map((item) => ({
@@ -136,8 +171,8 @@ function mergeConfig(firebaseData) {
     projects: Array.isArray(firebaseData.projects)
       ? firebaseData.projects.map((p) => ({
         ...p,
-        link: p.link && p.link.trim() !== "" ? p.link.trim() : null,
-        tech: Array.isArray(p.tech) ? p.tech : [],
+        link: safeExternalUrl(p?.link),
+        tech: Array.isArray(p?.tech) ? p.tech : [],
       }))
       : DEFAULT_CONFIG.projects,
     openSourceContributions: Array.isArray(firebaseData.openSourceContributions)
@@ -149,7 +184,7 @@ function mergeConfig(firebaseData) {
         .filter((item) => item.companyName !== "")
         .map((item) => ({
           ...item,
-          link: isValidHttpUrl(item.link) ? item.link : "",
+          link: safeExternalUrl(item.link) || "",
         }))
       : DEFAULT_CONFIG.openSourceContributions,
   };
@@ -160,10 +195,11 @@ function HighlightedBio({ text, keywords }) {
   if (!text) return null;
 
   const words = [
-    ...(keywords || "")
-    .split(",")
-    .map((k) => k.trim())
-      .filter(Boolean),
+    ...(typeof keywords === "string" ? keywords : "")
+      .split(",")
+      .map((k) => k.trim())
+      .filter((k) => k.length > 0 && k.length <= 60)
+      .slice(0, 20),
     "TypeScript",
     "MERN-PERN Stack",
   ].filter((word, index, allWords) =>
@@ -287,6 +323,7 @@ function App() {
                     <img
                       src={profilePhotoUrl}
                       alt="Profile"
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
                   ) : (
@@ -379,12 +416,12 @@ function App() {
 
           {/* ── Resume Card ── */}
           <a
-            href={resumeAvailable ? resumeUrl : "#"}
-            target={resumeAvailable ? "_blank" : "_self"}
+            href={resumeAvailable && resumeUrl ? resumeUrl : "#"}
+            target={resumeAvailable && resumeUrl ? "_blank" : "_self"}
             rel="noopener noreferrer"
-            className={`bento-card rounded-[2rem] p-6 flex flex-col justify-center items-center gap-4 group reveal relative overflow-hidden ${resumeAvailable ? "cursor-pointer" : "cursor-not-allowed opacity-75"
+            className={`bento-card rounded-[2rem] p-6 flex flex-col justify-center items-center gap-4 group reveal relative overflow-hidden ${resumeAvailable && resumeUrl ? "cursor-pointer" : "cursor-not-allowed opacity-75"
               }`}
-            onClick={(e) => { if (!resumeAvailable) e.preventDefault(); }}
+            onClick={(e) => { if (!resumeAvailable || !resumeUrl) e.preventDefault(); }}
           >
             <div className="absolute inset-0 bg-gradient-to-br from-amber-500/10 to-orange-600/10 dark:from-zinc-500/10 dark:to-white/5 opacity-0 group-hover:opacity-100 transition-opacity"></div>
             <div className="relative">
@@ -700,6 +737,7 @@ function App() {
                 <img
                   src="https://media.giphy.com/media/WUlplcMpOCEmTGBtBW/giphy.gif"
                   alt="Coding"
+                  referrerPolicy="no-referrer"
                   className="w-8 h-8 -ml-1 animate-bounce rounded-full"
                 />
               </p>

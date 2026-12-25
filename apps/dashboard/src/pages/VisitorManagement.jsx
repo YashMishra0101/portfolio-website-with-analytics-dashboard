@@ -134,7 +134,7 @@ export default function VisitorManagement() {
             setDeleteResult({ success: true, message: "Visitor deleted successfully" });
             setConfirmDelete(null);
             setSelectedVisitors((prev) => prev.filter((id) => id !== visitorId));
-        } catch (_error) {
+        } catch {
             setDeleteResult({ success: false, message: "Failed to delete visitor" });
         } finally {
             setIsDeleting(false);
@@ -153,7 +153,7 @@ export default function VisitorManagement() {
             setDeleteResult({ success: true, message: `${selectedVisitors.length} visitor(s) deleted` });
             setSelectedVisitors([]);
             setBulkConfirm(false);
-        } catch (_error) {
+        } catch {
             setDeleteResult({ success: false, message: "Failed to delete visitors" });
         } finally {
             setIsDeleting(false);

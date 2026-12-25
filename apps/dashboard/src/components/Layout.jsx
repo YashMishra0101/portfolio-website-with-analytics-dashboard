@@ -29,7 +29,7 @@ export default function Layout() {
       } catch (err) {
         try {
           const res = await fetch("https://api.db-ip.com/v2/free/self");
-          if (!res.ok) throw new Error("db-ip failed");
+          if (!res.ok) throw new Error("db-ip failed", { cause: err });
           const data = await res.json();
           return {
             ip: data.ipAddress,
@@ -39,10 +39,10 @@ export default function Layout() {
         } catch (e) {
           try {
             const res = await fetch("https://api.ipify.org?format=json");
-            if (!res.ok) throw new Error("ipify failed");
+            if (!res.ok) throw new Error("ipify failed", { cause: e });
             const data = await res.json();
             return { ip: data.ip };
-          } catch (finalErr) {
+          } catch {
             return null;
           }
         }
@@ -113,9 +113,13 @@ export default function Layout() {
       console.error("Logout Log Failed", err);
     }
 
-    localStorage.removeItem("securityKeyVerified");
+    try {
+      localStorage.removeItem("securityKeyVerified");
+      sessionStorage.removeItem("securityKeyVerified");
+    } catch {
+      // ignore storage errors
+    }
     clearStoredAdminSession();
-    sessionStorage.removeItem("securityKeyVerified");
 
     // Delay SignOut to show "Logout Successful" message
     setTimeout(async () => {

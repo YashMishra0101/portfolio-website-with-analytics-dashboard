@@ -16,7 +16,6 @@ const firebaseConfig = {
   appId: import.meta.env.VITE_FIREBASE_APP_ID,
 };
 
-
 // Initialize Firebase only if config is valid
 export let db;
 try {
@@ -30,14 +29,43 @@ try {
   console.error("Firebase init error", error);
 }
 
+// Match Firestore rules max lengths so legitimate events are never rejected
+const clampString = (value, maxLen, fallback = "") => {
+  if (typeof value !== "string") return fallback;
+  return value.slice(0, maxLen);
+};
+
+const isValidIp = (value) => {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  // Accept standard IPv4 or IPv6 strings without path/query characters
+  return /^[0-9a-fA-F.:]{3,45}$/.test(trimmed);
+};
+
+const createRandomId = () => {
+  if (globalThis.crypto?.randomUUID) {
+    return globalThis.crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+  }
+  if (globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(8);
+    globalThis.crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return Date.now().toString(36);
+};
+
 // Helper to get or create a persistent Visitor ID
 const getVisitorId = () => {
-  let vid = localStorage.getItem("p_vid");
-  if (!vid) {
-    vid = "v_" + Math.random().toString(36).substr(2, 9) + "_" + Date.now();
-    localStorage.setItem("p_vid", vid);
+  try {
+    let vid = localStorage.getItem("p_vid");
+    if (!vid || typeof vid !== "string" || vid.length > 80) {
+      vid = `v_${createRandomId()}_${Date.now()}`;
+      localStorage.setItem("p_vid", vid);
+    }
+    return clampString(vid, 80, `v_${createRandomId()}`);
+  } catch {
+    return clampString(`v_${createRandomId()}_${Date.now()}`, 80);
   }
-  return vid;
 };
 
 // Helper to get IP and Geo Info with multiple fallbacks
@@ -45,7 +73,7 @@ const getGeoInfo = async () => {
   // Try primary API: ipapi.co
   try {
     const response = await fetch("https://ipapi.co/json/", {
-      headers: { 'Accept': 'application/json' }
+      headers: { Accept: "application/json" },
     });
     if (!response.ok) throw new Error("Primary API failed");
     const data = await response.json();
@@ -107,18 +135,29 @@ const getGeoInfo = async () => {
       } catch (e3) {
         console.warn("Fallback 2 (ipwho.is) failed:", e3.message);
 
-        // Fallback 3: ip-api.com via HTTPS with fields (limited but works)
+        // Fallback 3: get IP via ipify, then validate before geo lookup
         try {
           const ipRes = await fetch("https://api.ipify.org?format=json");
+          if (!ipRes.ok) throw new Error("ipify failed", { cause: e3 });
           const ipData = await ipRes.json();
-          const ip = ipData.ip;
+          const ip = isValidIp(ipData.ip) ? ipData.ip.trim() : null;
 
-          // Use ip-api.com with HTTPS via cors-anywhere or direct with fields
-          const geoRes = await fetch(`https://ipwho.is/${ip}`);
+          if (!ip) {
+            return {
+              ip: "unknown",
+              city: "Unknown",
+              country: "Unknown",
+              countryCode: "UN",
+              isp: "Unknown",
+            };
+          }
+
+          const geoRes = await fetch(`https://ipwho.is/${encodeURIComponent(ip)}`);
+          if (!geoRes.ok) throw new Error("ipwho.is lookup failed", { cause: e3 });
           const geoData = await geoRes.json();
 
           return {
-            ip: ip || "unknown",
+            ip,
             city: geoData.city || "Unknown",
             country: geoData.country || "Unknown",
             countryCode: geoData.country_code || "UN",
@@ -130,9 +169,10 @@ const getGeoInfo = async () => {
           // Last resort: Just get IP
           try {
             const res = await fetch("https://api.ipify.org?format=json");
+            if (!res.ok) throw new Error("ipify fallback failed", { cause: e4 });
             const data = await res.json();
             return {
-              ip: data.ip || "unknown",
+              ip: isValidIp(data.ip) ? data.ip.trim() : "unknown",
               city: "Unknown",
               country: "Unknown",
               countryCode: "UN",
@@ -187,7 +227,9 @@ const getTrafficSource = () => {
     try {
       const cached = sessionStorage.getItem(sourceCacheKey);
       if (!cached) return null;
-      return JSON.parse(cached);
+      const parsed = JSON.parse(cached);
+      if (!parsed || typeof parsed !== "object") return null;
+      return parsed;
     } catch {
       return null;
     }
@@ -201,7 +243,7 @@ const getTrafficSource = () => {
       medium: "development",
       campaign: "none",
       raw: rawReferrer || "Direct",
-      method: "localhost"
+      method: "localhost",
     };
   }
 
@@ -217,11 +259,11 @@ const getTrafficSource = () => {
 
   if (sourceAlias) {
     const aliasPayload = {
-      source: sourceAlias.toLowerCase(),
-      medium: utmMedium || "referral",
-      campaign: utmCampaign || "none",
-      raw: rawReferrer || "Direct",
-      method: "source_param"
+      source: clampString(sourceAlias.toLowerCase(), 100, "Direct"),
+      medium: clampString(utmMedium || "referral", 40, "referral"),
+      campaign: clampString(utmCampaign || "none", 150, "none"),
+      raw: clampString(rawReferrer || "Direct", 500, "Direct"),
+      method: "source_param",
     };
     cacheSource(aliasPayload);
     return aliasPayload;
@@ -229,11 +271,11 @@ const getTrafficSource = () => {
 
   if (utmSource) {
     const utmPayload = {
-      source: utmSource.toLowerCase(),
-      medium: utmMedium || "referral",
-      campaign: utmCampaign || "none",
-      raw: rawReferrer || "Direct",
-      method: "utm"
+      source: clampString(utmSource.toLowerCase(), 100, "Direct"),
+      medium: clampString(utmMedium || "referral", 40, "referral"),
+      campaign: clampString(utmCampaign || "none", 150, "none"),
+      raw: clampString(rawReferrer || "Direct", 500, "Direct"),
+      method: "utm",
     };
     cacheSource(utmPayload);
     return utmPayload;
@@ -255,58 +297,37 @@ const getTrafficSource = () => {
 
       // Known social platforms and their variations
       const knownSources = {
-        // LinkedIn
         "linkedin.com": { source: "LinkedIn", medium: "social" },
         "www.linkedin.com": { source: "LinkedIn", medium: "social" },
         "lnkd.in": { source: "LinkedIn", medium: "social" },
-
-        // Twitter/X
         "twitter.com": { source: "Twitter", medium: "social" },
         "www.twitter.com": { source: "Twitter", medium: "social" },
         "x.com": { source: "Twitter", medium: "social" },
         "www.x.com": { source: "Twitter", medium: "social" },
         "t.co": { source: "Twitter", medium: "social" },
-
-        // GitHub
         "github.com": { source: "GitHub", medium: "social" },
         "www.github.com": { source: "GitHub", medium: "social" },
         "gist.github.com": { source: "GitHub Gist", medium: "social" },
-
-        // Facebook
         "facebook.com": { source: "Facebook", medium: "social" },
         "www.facebook.com": { source: "Facebook", medium: "social" },
         "m.facebook.com": { source: "Facebook", medium: "social" },
         "l.facebook.com": { source: "Facebook", medium: "social" },
         "fb.me": { source: "Facebook", medium: "social" },
-
-        // Instagram
         "instagram.com": { source: "Instagram", medium: "social" },
         "www.instagram.com": { source: "Instagram", medium: "social" },
         "l.instagram.com": { source: "Instagram", medium: "social" },
-
-        // Reddit
         "reddit.com": { source: "Reddit", medium: "social" },
         "www.reddit.com": { source: "Reddit", medium: "social" },
         "old.reddit.com": { source: "Reddit", medium: "social" },
-
-        // WhatsApp
         "web.whatsapp.com": { source: "WhatsApp", medium: "social" },
         "whatsapp.com": { source: "WhatsApp", medium: "social" },
-
-        // Telegram
         "t.me": { source: "Telegram", medium: "social" },
         "telegram.org": { source: "Telegram", medium: "social" },
-
-        // Discord
         "discord.com": { source: "Discord", medium: "social" },
         "discordapp.com": { source: "Discord", medium: "social" },
-
-        // YouTube
         "youtube.com": { source: "YouTube", medium: "social" },
         "www.youtube.com": { source: "YouTube", medium: "social" },
         "youtu.be": { source: "YouTube", medium: "social" },
-
-        // Search Engines
         "google.com": { source: "Google", medium: "organic" },
         "www.google.com": { source: "Google", medium: "organic" },
         "google.co.in": { source: "Google", medium: "organic" },
@@ -317,15 +338,11 @@ const getTrafficSource = () => {
         "yahoo.com": { source: "Yahoo", medium: "organic" },
         "search.yahoo.com": { source: "Yahoo", medium: "organic" },
         "baidu.com": { source: "Baidu", medium: "organic" },
-
-        // Dev platforms
         "stackoverflow.com": { source: "StackOverflow", medium: "referral" },
         "dev.to": { source: "Dev.to", medium: "referral" },
         "medium.com": { source: "Medium", medium: "referral" },
         "hashnode.com": { source: "Hashnode", medium: "referral" },
         "producthunt.com": { source: "ProductHunt", medium: "referral" },
-
-        // Job platforms
         "indeed.com": { source: "Indeed", medium: "referral" },
         "glassdoor.com": { source: "Glassdoor", medium: "referral" },
         "naukri.com": { source: "Naukri", medium: "referral" },
@@ -340,7 +357,7 @@ const getTrafficSource = () => {
           medium: knownSources[referrerHost].medium,
           campaign: "none",
           raw: rawReferrer,
-          method: "known_platform"
+          method: "known_platform",
         };
         cacheSource(knownPayload);
         return knownPayload;
@@ -348,13 +365,13 @@ const getTrafficSource = () => {
 
       // Check for partial matches (handles subdomains)
       for (const [domain, info] of Object.entries(knownSources)) {
-        if (referrerHost.includes(domain) || referrerHost.endsWith("." + domain)) {
+        if (referrerHost === domain || referrerHost.endsWith("." + domain)) {
           const matchedPayload = {
             source: info.source,
             medium: info.medium,
             campaign: "none",
             raw: rawReferrer,
-            method: "known_platform"
+            method: "known_platform",
           };
           cacheSource(matchedPayload);
           return matchedPayload;
@@ -363,26 +380,26 @@ const getTrafficSource = () => {
 
       // Unknown referrer - extract domain name
       const domainParts = referrerHost.replace("www.", "").split(".");
-      const sourceName = domainParts[0].charAt(0).toUpperCase() + domainParts[0].slice(1);
+      const firstPart = domainParts[0] || "Referral";
+      const sourceName = firstPart.charAt(0).toUpperCase() + firstPart.slice(1);
 
       const parsedPayload = {
-        source: sourceName,
+        source: clampString(sourceName, 100, "Referral"),
         medium: "referral",
         campaign: "none",
-        raw: rawReferrer,
-        method: "parsed_referrer"
+        raw: clampString(rawReferrer, 500, "Direct"),
+        method: "parsed_referrer",
       };
       cacheSource(parsedPayload);
       return parsedPayload;
-
     } catch {
       // Invalid referrer URL - treat as the raw string
       const rawPayload = {
-        source: rawReferrer.substring(0, 50),
+        source: clampString(rawReferrer, 50, "Direct"),
         medium: "referral",
         campaign: "none",
-        raw: rawReferrer,
-        method: "raw_referrer"
+        raw: clampString(rawReferrer, 500, "Direct"),
+        method: "raw_referrer",
       };
       cacheSource(rawPayload);
       return rawPayload;
@@ -442,7 +459,7 @@ const getTrafficSource = () => {
     medium: "none",
     campaign: "none",
     raw: "Direct",
-    method: "direct"
+    method: "direct",
   };
 };
 
@@ -452,63 +469,51 @@ export const logVisit = async () => {
   // Deduplication: Prevent logging the same visit multiple times within 5 seconds
   // This handles React StrictMode double-calling in development
   const lastVisitKey = "last_visit_logged";
-  const lastVisitTime = sessionStorage.getItem(lastVisitKey);
   const now = Date.now();
-
-  if (lastVisitTime && (now - parseInt(lastVisitTime)) < 5000) {
-    return;
+  try {
+    const lastVisitTime = sessionStorage.getItem(lastVisitKey);
+    if (lastVisitTime && now - parseInt(lastVisitTime, 10) < 5000) {
+      return;
+    }
+    sessionStorage.setItem(lastVisitKey, now.toString());
+  } catch {
+    // Continue without deduplication if sessionStorage is unavailable
   }
-
-  // Mark this visit as logged
-  sessionStorage.setItem(lastVisitKey, now.toString());
 
   const visitorId = getVisitorId();
   const geo = await getGeoInfo();
   const os = getOS();
-  const userAgent = navigator.userAgent;
+  const userAgent = navigator.userAgent || "";
   const screenRes = `${window.screen.width}x${window.screen.height}`;
 
   // Get traffic source with comprehensive detection
   const trafficSource = getTrafficSource();
 
-  // Determine device type for owner visits
-  const _getDeviceType = () => {
-    if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent)) {
-      return "Mobile";
-    }
-    return "Desktop";
-  };
-
+  // Build strict schema-matching payload (matches firestore.rules isValidVisit)
   const visitData = {
-    visitorId,
+    visitorId: clampString(visitorId, 80, `v_${createRandomId()}`),
     timestamp: serverTimestamp(),
-    ip: geo.ip,
-    city: geo.city,
-    country: geo.country,
-    countryCode: geo.countryCode,
-    isp: geo.isp,
-    os,
-    userAgent,
-    screenRes,
-    // Enhanced traffic source tracking
-    referrer: trafficSource.source, // Clean source name for display
-    referrerRaw: trafficSource.raw, // Original referrer for debugging
-    trafficMedium: trafficSource.medium, // social, organic, referral, none
-    trafficCampaign: trafficSource.campaign, // UTM campaign if present
-    trafficMethod: trafficSource.method, // How source was detected
-    page: window.location.pathname,
-    sessionStart: Date.now(),
+    ip: clampString(geo.ip, 64, "unknown"),
+    city: clampString(geo.city, 100, "Unknown"),
+    country: clampString(geo.country, 100, "Unknown"),
+    countryCode: clampString(geo.countryCode, 10, "UN"),
+    isp: clampString(geo.isp, 150, "Unknown"),
+    os: clampString(os, 50, "Unknown"),
+    userAgent: clampString(userAgent, 512, "unknown"),
+    screenRes: clampString(screenRes, 32, "unknown"),
+    referrer: clampString(trafficSource.source, 100, "Direct"),
+    referrerRaw: clampString(trafficSource.raw, 500, "Direct"),
+    trafficMedium: clampString(trafficSource.medium, 40, "none"),
+    trafficCampaign: clampString(trafficSource.campaign, 150, "none"),
+    trafficMethod: clampString(trafficSource.method, 40, "direct"),
+    page: clampString(window.location.pathname || "/", 300, "/"),
+    sessionStart: now,
+    type: "visit",
   };
 
   try {
-    // Track all visits in the regular visits collection (including owner)
-    await addDoc(collection(db, "visits"), {
-      ...visitData,
-      type: "visit",
-    });
-
+    await addDoc(collection(db, "visits"), visitData);
   } catch (error) {
-    console.error("❌ Analytics: Failed to log visit", error);
-    console.error("Visit data:", visitData);
+    console.error("Analytics: Failed to log visit", error?.code || error?.message || error);
   }
 };
