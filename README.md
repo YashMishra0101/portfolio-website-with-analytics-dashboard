@@ -62,7 +62,7 @@ In the frontend section of the portfolio website, I have included my experience,
 ---
 
 ### 🛡️ The Dashboard (Control Center)
-A fully private, high-security control panel built to monitor and manage the entire portfolio. It is securely locked behind Firebase Authentication and a custom two-factor security key.
+A private control panel built to monitor and manage the entire portfolio. It is protected by Firebase Authentication, strict Firestore security rules, and an additional login security key prompt.
 
 - **📱 Install Anywhere (Progressive Web App)** — Engineered with PWA support, allowing native-like installation. 
   - **Mobile:** Open the hosted link in your browser, tap the browser menu, and select "**Add to Home screen**".
@@ -107,7 +107,7 @@ A dedicated section to monitor dashboard logins and ensure the system is safe:
 |----------|------------|---------|
 | **Core Framework** | React 19 & Vite | Lightning-fast HMR and minimal bundle footprint. |
 | **Workspace** | PNPM | Shared local dependencies and parallel script execution. |
-| **Styling** | Tailwind CSS v3 | Utility-first rapid UI development. |
+| **Styling** | Tailwind CSS v4 | Utility-first rapid UI development. |
 | **Backend & Database** | Firebase (Firestore + Auth) | Real-time NoSQL document streaming, serverless backend, and encrypted auth. |
 | **Data Visualization** | Recharts & D3 | Highly performant geometric data rendering for the dashboard. |
 | **Data Tracking** | `ua-parser-js` & IP APIs | Advanced data detection for hardware and location. |
@@ -129,9 +129,9 @@ This project uses a modern **workspace setup** to keep everything organized.
 - **Privacy by Design:** There is no "Create Account" or signup page. No one can create an account from the website itself.
 - **Manual Account Setup:** Admin logins (Email/Password) must be created directly inside the **Firebase Console**. This keeps your dashboard access private and under your control.
 - **Private Login:** The dashboard requires a valid Firebase login to see any page.
-- **Extra Security Keys:** For added safety, sensitive actions in the dashboard require a custom "Security Key." This key must be set up manually in your database.
-- **Environment Protection:** All API keys are stored in a private `.env` file and are not shared on GitHub.
-- **Database Rules:** You must set up Firestore rules so that only you can change the data, keeping it safe from others.
+- **Extra Security Key Prompt:** Dashboard login includes a custom "Security Key" prompt stored in Firestore (for true server-verified 2FA, enable Firebase Auth MFA).
+- **Environment Protection:** Firebase config is stored in local `.env` files and never committed to GitHub. Note that `VITE_FIREBASE_*` values are public client configuration — real protection comes from Firestore rules, Firebase Auth settings, and API key HTTP referrer restrictions.
+- **Database Rules:** Use [`firestore.rules`](firestore.rules) (schema-validated, default-deny, append-only audit logs) so only you can read or modify admin data.
 
 ---
 
@@ -172,58 +172,32 @@ VITE_FIREBASE_APP_ID="..."
 4. **Create Your Account**: You must create your login email and password directly inside the Firebase Authentication console (in the "Users" tab). For security reasons, the app only has a "Login" page and does not have a public "Create Account" page. You will use these Firebase credentials to log into your Admin Dashboard.
 
 ### 4. Configure Firestore Database Rules
-For your application to read and save data correctly when you first set it up, you must allow read/write access in your Firestore rules.
 1. In the Firebase console, go to **Build > Firestore Database**.
 2. Click on the **Rules** tab.
-3. In the code editor provided, change the default `false` value to `true` so it looks exactly like this:
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /{document=**} {
-      allow read, write: if true;
-    }
-  }
-}
-```
+3. Copy the full contents of [`firestore.rules`](firestore.rules) from this repository into the editor and click **Publish**.
+
 > [!WARNING]
-> The `allow read, write: if true;` setting gives everyone open access. This is meant only for local testing.
+> **Never** use `allow read, write: if true;` in production — it exposes your entire database to the public internet. Always use the strict schema-validated, default-deny rules in [`firestore.rules`](firestore.rules).
 
-### Secure Your Database (For Production)
-Before going live to the public, you **must** update your database rules so unauthorized internet users cannot steal, delete, or break your portfolio data. 
-
-To secure your app so only your logged-in Admin Dashboard can access the database, replace the rules with this:
+> [!IMPORTANT]
+> Before going live, tighten the `isAdmin()` helper in [`firestore.rules`](firestore.rules) to restrict admin access to your specific Firebase Auth **UID** (or verified email / custom claim), and disable public sign-up under **Authentication > Settings > User actions**.
 
 ```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    // 1. Analytics system: Anyone can log a visit, but only you can read/edit them
-    match /visits/{docId} {
-      allow create: if true;
-      allow read, update, delete: if request.auth != null;
-    }
-
-    // 2. Public portfolio content: visitors can read the live content document only
-    match /portfolio/{docId} {
-      allow get: if docId == "config";
-      allow list: if false;
-      allow write: if request.auth != null;
-    }
-
-    // 3. Admin Lock: Everything else (admin_logs, security keys, editing) requires your login
-    match /{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
+// Replace isAdmin() in firestore.rules with your own UID from Authentication > Users:
+function isAdmin() {
+  return request.auth != null
+    && request.auth.uid == '<YOUR_ADMIN_UID>';
 }
 ```
 
 ### 5. Initialize Security Key
-For the admin dashboard to secure critical actions, you must manually set a static password inside your database.
+For the admin dashboard login prompt, you must manually set a static passphrase inside your database.
 1. In Firestore, create a collection named `adminSecurityKey`.
 2. Create a document with the exact ID `adminKey`.
-3. Add a field named `key` (Type: String) and set its value to your secure password (e.g., `8175BSPA@&+?ctje`).
+3. Add a field named `key` (Type: String) and set its value to your own strong, unique passphrase (e.g., `<your-strong-security-key>`).
+
+> [!NOTE]
+> The client-side security key check is an extra prompt only — it is **not** a substitute for server-verified MFA. For production, enable **Firebase Auth MFA (TOTP)** or move verification server-side and deny client access to `adminSecurityKey`.
 
 ### 6. Install Dependencies
 ```bash
