@@ -106,7 +106,7 @@ export default function Layout() {
         clientId: session.clientId,
         displayMode: session.displayMode,
         sessionStartedAt: session.startedAt ? Number(session.startedAt) : null,
-        userAgent: navigator.userAgent,
+        userAgent: (navigator.userAgent || "").slice(0, 512),
         timestamp: serverTimestamp(),
       });
     } catch (err) {

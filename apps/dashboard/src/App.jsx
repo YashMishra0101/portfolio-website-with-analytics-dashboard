@@ -83,20 +83,15 @@ const AuthLoadingScreen = () => (
 // No time-based expiry — users stay logged in until manual logout or
 // Firebase invalidates the token (e.g. password change, account deletion).
 const ProtectedRoute = ({ children }) => {
-  const { user, loading } = useAuth();
-  let securityVerified = false;
-  try {
-    securityVerified = localStorage.getItem("securityKeyVerified") === "true";
-  } catch {
-    securityVerified = false;
-  }
+  const { user, isMfaVerified, loading } = useAuth();
 
   useEffect(() => {
-    if (!loading && user && !securityVerified) {
+    if (!loading && user && !isMfaVerified) {
       signOut(auth)
         .then(() => {
           try {
             localStorage.removeItem("securityKeyVerified");
+            sessionStorage.removeItem("securityKeyVerified");
           } catch {
             // ignore storage errors
           }
@@ -104,7 +99,7 @@ const ProtectedRoute = ({ children }) => {
         })
         .catch(console.error);
     }
-  }, [loading, user, securityVerified]);
+  }, [loading, user, isMfaVerified]);
 
   // Loading is handled globally by AppRoutes — this is a safety fallback only
   if (loading) {
@@ -115,13 +110,8 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  // No Firebase session → back to login
-  if (!user) {
-    return <Navigate to="/" replace />;
-  }
-
-  // Firebase session exists but security key was never verified in this browser
-  if (!securityVerified) {
+  // No Firebase session or password-only session without server-verified MFA
+  if (!user || !isMfaVerified) {
     return <Navigate to="/" replace />;
   }
 

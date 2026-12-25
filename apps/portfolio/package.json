@@ -25,7 +25,6 @@
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
-    "firebase-admin": "^14.7.0",
     "globals": "^17.15.1",
     "postcss": "^8.5.35",
     "tailwindcss": "^4.3.5",

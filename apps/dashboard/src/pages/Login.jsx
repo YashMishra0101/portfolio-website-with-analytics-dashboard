@@ -1,8 +1,13 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { collection, addDoc, serverTimestamp, doc, getDoc } from "firebase/firestore";
-import { signInWithEmailAndPassword, signOut } from "firebase/auth";
+import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import {
+  signInWithEmailAndPassword,
+  signInWithCustomToken,
+  signOut,
+} from "firebase/auth";
 import { db, auth } from "../firebase";
+import { useAuth } from "../context/AuthProvider";
 import { UAParser } from "ua-parser-js";
 import { ShieldCheck, AlertTriangle, Key } from "lucide-react";
 import {
@@ -20,26 +25,17 @@ export default function Login() {
   const [securityKeyError, setSecurityKeyError] = useState("");
   const [keyAttempts, setKeyAttempts] = useState(0);
   const [loginData, setLoginData] = useState(null); // Store login data for logging after security key
-  // Synchronous guard: prevents duplicate addDoc calls from rapid double-clicks.
-  // useRef is intentionally used here instead of state because we need the lock
-  // to be checked and set in the same synchronous tick, before any re-render.
+  const { user, isMfaVerified, refreshAuthState } = useAuth();
+  // Synchronous guard: prevents duplicate submissions from rapid double-clicks.
   const isSubmittingRef = useRef(false);
   const navigate = useNavigate();
 
-  // If the user is already authenticated and has verified their security key,
-  // redirect them straight to the dashboard — no expiry check needed.
-  // Firebase manages token validity; we only verify the security key flag.
+  // Only redirect when Firebase holds a server-verified custom-token session (MFA passed).
   useEffect(() => {
-    const unsubscribe = auth.onAuthStateChanged((user) => {
-      if (user) {
-        const securityVerified = localStorage.getItem("securityKeyVerified");
-        if (securityVerified === "true") {
-          navigate("/dashboard");
-        }
-      }
-    });
-    return () => unsubscribe();
-  }, [navigate]);
+    if (user && isMfaVerified) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [user, isMfaVerified, navigate]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -141,7 +137,7 @@ export default function Login() {
         browser,
         model: deviceModel,
       },
-      userAgent: navigator.userAgent,
+      userAgent: (navigator.userAgent || "").slice(0, 512),
     });
 
     // Proceed to security key verification
@@ -151,31 +147,55 @@ export default function Login() {
 
   const handleSecurityKeySubmit = async (e) => {
     // Synchronous double-submit guard — must be checked before any await
+    e.preventDefault();
     if (isSubmittingRef.current) return;
     isSubmittingRef.current = true;
-    e.preventDefault();
     setSecurityKeyError("");
     setLoading(true);
 
     try {
-      // Fetch admin security key from Firebase
-      const keyDoc = await getDoc(doc(db, "adminSecurityKey", "adminKey"));
-
-      if (!keyDoc.exists()) {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
         isSubmittingRef.current = false;
-        setSecurityKeyError("Security configuration error. Contact administrator.");
+        setSecurityKeyError("Session expired. Please sign in again.");
+        setStatus("idle");
         setLoading(false);
         return;
       }
 
-      const storedKey = keyDoc.data().key;
+      const idToken = await currentUser.getIdToken();
+      const response = await fetch("/api/verify-mfa", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          securityKey,
+          meta: loginData
+            ? {
+                userId: loginData.userId,
+                ip: loginData.ip,
+                city: loginData.city,
+                country: loginData.country,
+                deviceType: loginData.device?.type,
+                os: loginData.device?.os,
+                browser: loginData.device?.browser,
+                model: loginData.device?.model,
+              }
+            : {},
+        }),
+      });
 
-      if (securityKey === storedKey) {
+      const payload = await response.json().catch(() => ({}));
+
+      if (response.ok && typeof payload.customToken === "string") {
+        // Exchange server-issued custom token so sign_in_provider becomes 'custom'.
+        // Firestore rules enforce sign_in_provider == 'custom' server-side.
+        await signInWithCustomToken(auth, payload.customToken);
+        await refreshAuthState();
+
         const session = createAdminSession();
-
-        // Security key verified — log LOGIN SUCCESS.
-        // Session has no fixed expiry; Firebase manages token validity.
-        // Users remain logged in until manual logout or Firebase invalidation.
         if (loginData) {
           try {
             await addDoc(collection(db, "admin_logs"), {
@@ -189,60 +209,62 @@ export default function Login() {
               timestamp: serverTimestamp(),
             });
           } catch (err) {
-            console.log("Log fail", err);
+            console.error("Log fail", err?.code || err?.message);
           }
         }
 
-        // Persist session metadata and security verification flag.
-        // No sessionExpiry is stored — sessions are indefinite until manual logout.
         persistAdminSession(session);
-        localStorage.setItem("securityKeyVerified", "true"); // Persist across tabs
+        try {
+          localStorage.removeItem("securityKeyVerified");
+        } catch {
+          // ignore storage errors
+        }
 
         isSubmittingRef.current = false;
         setStatus("success");
         setLoading(false);
-        setTimeout(() => navigate("/dashboard"), 1000);
-      } else {
-        // Wrong key
-        const newAttempts = keyAttempts + 1;
-        setKeyAttempts(newAttempts);
+        setTimeout(() => navigate("/dashboard", { replace: true }), 600);
+        return;
+      }
 
-        if (newAttempts >= 3) {
-          // Too many failed attempts - log failure and sign out
-          if (loginData) {
-            try {
-              await addDoc(collection(db, "admin_logs"), {
-                action: "LOGIN",
-                status: "FAILED - SECURITY KEY",
-                ...loginData,
-                timestamp: serverTimestamp(),
-              });
-            } catch (err) {
-              console.log("Log fail", err);
-            }
-          }
+      // Failed verification (401 / 429 / 403 / 500)
+      const newAttempts = keyAttempts + 1;
+      setKeyAttempts(newAttempts);
+      const shouldTerminate =
+        response.status === 429 ||
+        response.status === 403 ||
+        payload.attemptsRemaining === 0 ||
+        newAttempts >= 5;
 
-          isSubmittingRef.current = false;
-          setSecurityKeyError("Too many failed attempts. Session terminated.");
-          setLoading(false);
-          await signOut(auth);
+      if (shouldTerminate) {
+        isSubmittingRef.current = false;
+        setSecurityKeyError(
+          payload.error || "Too many failed attempts. Session terminated."
+        );
+        setLoading(false);
+        await signOut(auth);
+        clearStoredAdminSession();
+        try {
           localStorage.removeItem("securityKeyVerified");
-          clearStoredAdminSession();
           sessionStorage.removeItem("securityKeyVerified");
-          setTimeout(() => {
-            setStatus("idle");
-            setSecurityKey("");
-            setSecurityKeyError("");
-            setKeyAttempts(0);
-            setFormData({ email: "", pass: "" });
-            setLoginData(null);
-          }, 2000);
-        } else {
-          isSubmittingRef.current = false;
-          setSecurityKeyError(`Invalid Security Key. ${3 - newAttempts} attempts remaining.`);
-          setLoading(false);
-          setSecurityKey("");
+        } catch {
+          // ignore storage errors
         }
+        setTimeout(() => {
+          setStatus("idle");
+          setSecurityKey("");
+          setSecurityKeyError("");
+          setKeyAttempts(0);
+          setFormData({ email: "", pass: "" });
+          setLoginData(null);
+        }, 2000);
+      } else {
+        isSubmittingRef.current = false;
+        setSecurityKeyError(
+          payload.error || "Invalid Security Key. Please try again."
+        );
+        setLoading(false);
+        setSecurityKey("");
       }
     } catch (err) {
       console.error("Security key verification error:", err);

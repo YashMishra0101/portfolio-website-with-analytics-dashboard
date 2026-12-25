@@ -1,19 +1,17 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Centralized admin gate.
-    // DECISION REQUIRED BEFORE PRODUCTION HARDENING:
-    // Repository evidence shows no custom claims, Cloud Functions, or allowlisted UID/email.
-    // Currently this blocks anonymous sign-in while preserving access for manually provisioned
-    // Email/Password admin accounts. Tighten this to ONE of the following once configured:
-    //   return request.auth != null && request.auth.token.admin == true;
-    //   return request.auth != null && request.auth.uid in ['<YOUR_ADMIN_UID>'];
-    //   return request.auth != null
-    //     && request.auth.token.email == '<YOUR_ADMIN_EMAIL>'
-    //     && request.auth.token.email_verified == true;
+    // Centralized admin gate — server-verified two-step authentication.
+    // 1. User signs in with Email + Password (sign_in_provider == 'password') — DENIED here.
+    // 2. Dashboard posts ID token + security key to /api/verify-mfa (Vercel server).
+    // 3. Only if both pass, server issues a custom token (sign_in_provider == 'custom'),
+    //    which persists across automatic 1-hour ID token refreshes.
+    // IMPORTANT: Replace '<YOUR_ADMIN_UID>' below with your exact UID from
+    // Firebase Console -> Authentication -> Users before publishing.
     function isAdmin() {
       return request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+        && request.auth.uid == '<YOUR_ADMIN_UID>'
+        && request.auth.token.firebase.sign_in_provider == 'custom';
     }
 
     function isStringWithin(val, maxLen) {
@@ -153,13 +151,8 @@ service cloud.firestore {
       allow create, update: if false;
     }
 
-    // SECURITY NOTE: Reading this key in the browser is NOT real 2FA.
-    // Kept read-only for the single adminKey doc to preserve the current login UI
-    // until replaced with Firebase Auth MFA (TOTP) or server-side verification.
-    match /adminSecurityKey/{docId} {
-      allow get: if isAdmin() && docId == "adminKey";
-      allow list, write: if false;
-    }
+    // adminSecurityKey is no longer used — falls through to default deny below.
+    // Delete the adminSecurityKey collection manually from Firebase Console once migrated.
 
     // Deny everything else by default.
     match /{document=**} {

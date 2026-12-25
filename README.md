@@ -62,7 +62,7 @@ In the frontend section of the portfolio website, I have included my experience,
 ---
 
 ### 🛡️ The Dashboard (Control Center)
-A private control panel built to monitor and manage the entire portfolio. It is protected by Firebase Authentication, strict Firestore security rules, and an additional login security key prompt.
+A private control panel built to monitor and manage the entire portfolio. It is protected by Firebase Authentication (Email/Password), a **server-verified security key** via Vercel Serverless Function (`/api/verify-mfa`), and strict default-deny Firestore security rules.
 
 - **📱 Install Anywhere (Progressive Web App)** — Engineered with PWA support, allowing native-like installation. 
   - **Mobile:** Open the hosted link in your browser, tap the browser menu, and select "**Add to Home screen**".
@@ -129,9 +129,9 @@ This project uses a modern **workspace setup** to keep everything organized.
 - **Privacy by Design:** There is no "Create Account" or signup page. No one can create an account from the website itself.
 - **Manual Account Setup:** Admin logins (Email/Password) must be created directly inside the **Firebase Console**. This keeps your dashboard access private and under your control.
 - **Private Login:** The dashboard requires a valid Firebase login to see any page.
-- **Extra Security Key Prompt:** Dashboard login includes a custom "Security Key" prompt stored in Firestore (for true server-verified 2FA, enable Firebase Auth MFA).
-- **Environment Protection:** Firebase config is stored in local `.env` files and never committed to GitHub. Note that `VITE_FIREBASE_*` values are public client configuration — real protection comes from Firestore rules, Firebase Auth settings, and API key HTTP referrer restrictions.
-- **Database Rules:** Use [`firestore.rules`](firestore.rules) (schema-validated, default-deny, append-only audit logs) so only you can read or modify admin data.
+- **Server-Verified Two-Step Login:** After Email/Password sign-in, the dashboard sends your Firebase ID token and security key to a Vercel Serverless Function (`apps/dashboard/api/verify-mfa.js`). Only when both pass on the server does it mint a Firebase **custom token** (`sign_in_provider == 'custom'`). The security key never lives in Firestore or browser code.
+- **Environment Protection:** Firebase client config and server-only secrets are stored in local `.env` files (never committed to GitHub). `VITE_FIREBASE_*` values are public browser config; server secrets (`ADMIN_UID`, `ADMIN_SECURITY_KEY`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) must **never** use the `VITE_` prefix.
+- **Database Rules:** Use [`firestore.rules`](firestore.rules) (UID-pinned + `sign_in_provider == 'custom'`, schema-validated, default-deny, append-only audit logs) so even a stolen password cannot access Firestore without passing `/api/verify-mfa`.
 
 ---
 
@@ -171,33 +171,40 @@ VITE_FIREBASE_APP_ID="..."
 3. Go to the "Sign-in method" tab and turn on the **Email/Password** feature.
 4. **Create Your Account**: You must create your login email and password directly inside the Firebase Authentication console (in the "Users" tab). For security reasons, the app only has a "Login" page and does not have a public "Create Account" page. You will use these Firebase credentials to log into your Admin Dashboard.
 
-### 4. Configure Firestore Database Rules
+### 4. Configure Server-Side Security Key (Vercel Environment Variables)
+The dashboard verifies your second factor on the server via `apps/dashboard/api/verify-mfa.js` (100% free on **Vercel Hobby + Firebase Spark** — no Blaze plan or Cloud Functions required).
+
+1. In **Firebase Console > Project Settings > Service accounts**, click **Generate new private key** to download your service account JSON *(keep it private — never commit it to Git)*.
+2. In **Firebase Console > Authentication > Users**, copy your admin account **UID**.
+3. Add these **server-only** environment variables to **Vercel Dashboard > Dashboard Project > Settings > Environment Variables** (and your local `apps/dashboard/.env` if running `vercel dev`). **Do NOT add a `VITE_` prefix:**
+```bash
+ADMIN_UID="your_firebase_auth_admin_uid"
+ADMIN_SECURITY_KEY="your_strong_random_security_key"
+FIREBASE_PROJECT_ID="your_project_id"
+FIREBASE_CLIENT_EMAIL="firebase-adminsdk-xxxxx@your_project_id.iam.gserviceaccount.com"
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+```
+4. **If upgrading from the old setup:** Once the new Vercel deployment and rules are live and verified, manually **delete the `adminSecurityKey` collection** from Firestore.
+
+### 5. Configure Firestore Database Rules
 1. In the Firebase console, go to **Build > Firestore Database**.
 2. Click on the **Rules** tab.
-3. Copy the full contents of [`firestore.rules`](firestore.rules) from this repository into the editor and click **Publish**.
+3. Open [`firestore.rules`](firestore.rules), replace `<YOUR_ADMIN_UID>` inside `isAdmin()` with your exact UID from **Authentication > Users**, paste the entire file into the editor, and click **Publish**.
 
 > [!WARNING]
 > **Never** use `allow read, write: if true;` in production — it exposes your entire database to the public internet. Always use the strict schema-validated, default-deny rules in [`firestore.rules`](firestore.rules).
 
 > [!IMPORTANT]
-> Before going live, tighten the `isAdmin()` helper in [`firestore.rules`](firestore.rules) to restrict admin access to your specific Firebase Auth **UID** (or verified email / custom claim), and disable public sign-up under **Authentication > Settings > User actions**.
+> Under **Authentication > Settings > User actions**, keep **Enable create (sign-up)** and **Enable delete** **unchecked**, and keep **Email enumeration protection** **checked**.
 
 ```javascript
-// Replace isAdmin() in firestore.rules with your own UID from Authentication > Users:
+// isAdmin() in firestore.rules blocks password-only logins — requires /api/verify-mfa:
 function isAdmin() {
   return request.auth != null
-    && request.auth.uid == '<YOUR_ADMIN_UID>';
+    && request.auth.uid == '<YOUR_ADMIN_UID>'
+    && request.auth.token.firebase.sign_in_provider == 'custom';
 }
 ```
-
-### 5. Initialize Security Key
-For the admin dashboard login prompt, you must manually set a static passphrase inside your database.
-1. In Firestore, create a collection named `adminSecurityKey`.
-2. Create a document with the exact ID `adminKey`.
-3. Add a field named `key` (Type: String) and set its value to your own strong, unique passphrase (e.g., `<your-strong-security-key>`).
-
-> [!NOTE]
-> The client-side security key check is an extra prompt only — it is **not** a substitute for server-verified MFA. For production, enable **Firebase Auth MFA (TOTP)** or move verification server-side and deny client access to `adminSecurityKey`.
 
 ### 6. Install Dependencies
 ```bash
@@ -215,7 +222,7 @@ pnpm run dev
 ## 📖 Usage Instructions
 
 1. **Access the Portfolio:** Navigate to the local URL provided by Vite (usually `http://localhost:5173`) to view the public-facing site.
-2. **Access the Dashboard:** Navigate to the dashboard URL (usually `http://localhost:5174`).
+2. **Access the Dashboard:** Navigate to the dashboard URL (usually `http://localhost:5174` for UI via `pnpm run dev`, or run `vercel dev` inside `apps/dashboard` to also serve `/api/verify-mfa` locally).
 3. **Login:** Authenticate using your Firebase credentials.
 4. **Manage Content:** Click on the "Content Manager" menu to edit your profile, add projects, or update your experience. Changes will instantly reflect on the portfolio.
 5. **View Analytics:** Check the standard dashboard view to see live traffic data as you open and refresh the portfolio in other tabs.
