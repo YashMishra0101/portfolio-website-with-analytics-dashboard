@@ -85,7 +85,7 @@ export default function Summary() {
         const allData = snapshot.docs.map((doc) => {
           const data = doc.data();
           const createdAt = tsToDate(data.timestamp, new Date(0));
-          return { ...data, createdAt, id: doc.id, traffic: classifyVisit(data.userAgent) };
+          return { ...data, createdAt, id: doc.id, traffic: classifyVisit(data) };
         });
 
         // 1. Set All-Time Total

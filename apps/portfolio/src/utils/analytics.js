@@ -1,4 +1,5 @@
 import { getTrafficSource } from "./trafficSource";
+import { detectAutomationSignals, appendBotSignals } from "./botSignals";
 import { initializeApp } from "firebase/app";
 import {
   getFirestore,
@@ -227,6 +228,8 @@ export const logVisit = async () => {
   const geo = await getGeoInfo();
   const os = getOS();
   const userAgent = navigator.userAgent || "";
+  const botSignals = detectAutomationSignals();
+  const trackedUserAgent = appendBotSignals(userAgent, botSignals, 512);
   const screenRes = `${window.screen.width}x${window.screen.height}`;
 
   // Get traffic source with comprehensive detection
@@ -242,7 +245,7 @@ export const logVisit = async () => {
     countryCode: clampString(geo.countryCode, 10, "UN"),
     isp: clampString(geo.isp, 150, "Unknown"),
     os: clampString(os, 50, "Unknown"),
-    userAgent: clampString(userAgent, 512, "unknown"),
+    userAgent: clampString(trackedUserAgent, 512, "unknown"),
     screenRes: clampString(screenRes, 32, "unknown"),
     referrer: clampString(trafficSource.source, 100, "Source Unknown"),
     referrerRaw: clampString(trafficSource.raw, 500, "Source Unknown"),

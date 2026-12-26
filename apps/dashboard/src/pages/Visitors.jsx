@@ -4,7 +4,7 @@ import { db } from "../firebase";
 import { tsToDate, formatTimestamp } from "../utils/timestamp";
 import { getVisitRangeStart, useVisitTimeRange } from "../utils/visitTimeRanges";
 import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
-import { classifyVisit, countVisitTraffic, VISIT_TRAFFIC } from "../utils/visitTraffic";
+import { classifyVisit, countVisitTraffic, getVisitTrafficReason, VISIT_TRAFFIC } from "../utils/visitTraffic";
 import { getVisitSource } from "../utils/visitSources";
 
 const trafficFilters = [
@@ -31,7 +31,12 @@ export default function Visitors() {
       (snapshot) => {
         const data = snapshot.docs.map((doc) => {
           const visit = doc.data();
-          return { ...visit, id: doc.id, traffic: classifyVisit(visit.userAgent) };
+          return {
+            ...visit,
+            id: doc.id,
+            traffic: classifyVisit(visit),
+            trafficReason: getVisitTrafficReason(visit),
+          };
         });
         data.sort((a, b) => {
           const timeA = tsToDate(a.timestamp, new Date(0)).getTime();
@@ -112,7 +117,10 @@ export default function Visitors() {
               <div>
                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">Date & Time</p>
                 <p className="text-zinc-400 text-[11px] font-mono">{formatTimestamp(v.timestamp)}</p>
-                <span className={`mt-1 inline-block border px-1.5 py-0.5 text-[9px] font-mono uppercase ${trafficBadge[v.traffic]}`}>
+                <span
+                  title={v.trafficReason ?? undefined}
+                  className={`mt-1 inline-block border px-1.5 py-0.5 text-[9px] font-mono uppercase ${trafficBadge[v.traffic]}`}
+                >
                   {VISIT_TRAFFIC[v.traffic].label}
                 </span>
               </div>
