@@ -18,13 +18,10 @@
 
 ## 🎬 Visual Preview
 
-<div align="center">
-  <video src="./assets/portfolio-website-with-analytics-dashboard.mp4" controls width="100%" muted>
-    Your browser or viewer does not support inline video playback.
-    <a href="./assets/portfolio-website-with-analytics-dashboard.mp4">Watch the demo video</a>.
-  </video>
-  <p><a href="./assets/portfolio-website-with-analytics-dashboard.mp4">▶️ Watch Demo Video (MP4)</a></p>
-</div>
+
+
+https://github.com/user-attachments/assets/4e6af55f-4905-41e5-a6d5-2e70dadc9aa2
+
 
 ---
 
