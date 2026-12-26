@@ -236,7 +236,14 @@ export default function Login() {
         return;
       }
 
-      // Failed verification (401 / 429 / 403 / 500)
+      if (response.status >= 500 || response.ok) {
+        isSubmittingRef.current = false;
+        setSecurityKeyError("The verification service is temporarily unavailable. Please try again later.");
+        setLoading(false);
+        return;
+      }
+
+      // Failed verification (401 / 429 / 403)
       const newAttempts = keyAttempts + 1;
       setKeyAttempts(newAttempts);
       const shouldTerminate =

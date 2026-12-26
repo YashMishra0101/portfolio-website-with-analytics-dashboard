@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  jwks-rsa@4.1.0: 8a20520fcbfa7fc7a70559394bcd01d63d9da8e566913ba6ffd8efb5dd277d6a
+
 importers:
 
   .: {}
@@ -5801,7 +5804,7 @@ snapshots:
       fast-deep-equal: 3.1.3
       google-auth-library: 11.4.1
       jsonwebtoken: 9.0.3
-      jwks-rsa: 4.1.0
+      jwks-rsa: 4.1.0(patch_hash=8a20520fcbfa7fc7a70559394bcd01d63d9da8e566913ba6ffd8efb5dd277d6a)
     optionalDependencies:
       '@google-cloud/firestore': 9.4.1
       '@google-cloud/storage': 8.4.0
@@ -6276,7 +6279,7 @@ snapshots:
       ecdsa-sig-formatter: 1.0.11
       safe-buffer: 5.2.1
 
-  jwks-rsa@4.1.0:
+  jwks-rsa@4.1.0(patch_hash=8a20520fcbfa7fc7a70559394bcd01d63d9da8e566913ba6ffd8efb5dd277d6a):
     dependencies:
       '@types/jsonwebtoken': 9.0.10
       debug: 4.4.3
