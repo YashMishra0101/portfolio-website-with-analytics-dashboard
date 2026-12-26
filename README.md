@@ -16,23 +16,14 @@
 
 ---
 
-## 📸 Visual Preview
+## 🎬 Visual Preview
 
-<div align="center" style="display: flex; flex-wrap: wrap; gap: 2%; justify-content: center;">
-  <img src="./assets/1.png" width="49%" alt="Dashboard Analytics Overview" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-  <img src="./assets/2.png" width="49%" alt="Visitor Traffic Graph" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-  
-  <img src="./assets/3.png" width="49%" alt="Content Manager Interface" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-  <img src="./assets/4.png" width="49%" alt="Public Portfolio View" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-
-  <img src="./assets/5.png" width="49%" alt="Security & Login" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-  <img src="./assets/6.png" width="49%" alt="Live Visitor Feed" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-
-  <img src="./assets/7.png" width="49%" alt="Mobile Responsive View" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-  <img src="./assets/8.png" width="49%" alt="Project Management View" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-
-  <img src="./assets/9.png" width="49%" alt="Experience Editor" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
-  <img src="./assets/10.png" width="49%" alt="Settings Configuration" style="border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); margin-bottom: 2%;" />
+<div align="center">
+  <video src="./assets/portfolio-website-with-analytics-dashboard.mp4" controls width="100%" muted>
+    Your browser or viewer does not support inline video playback.
+    <a href="./assets/portfolio-website-with-analytics-dashboard.mp4">Watch the demo video</a>.
+  </video>
+  <p><a href="./assets/portfolio-website-with-analytics-dashboard.mp4">▶️ Watch Demo Video (MP4)</a></p>
 </div>
 
 ---
