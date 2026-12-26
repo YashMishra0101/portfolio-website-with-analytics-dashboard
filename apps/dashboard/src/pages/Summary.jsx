@@ -4,8 +4,10 @@ import { db } from "../firebase";
 import { tsToDate } from "../utils/timestamp";
 import { getVisitRangeStart, useVisitTimeRange, VISIT_TIME_RANGES } from "../utils/visitTimeRanges";
 import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
+import { classifyVisit, countVisitTraffic, getVisitTrafficBreakdown, VISIT_TRAFFIC } from "../utils/visitTraffic";
+import { aggregateVisitSources } from "../utils/visitSources";
+import { DONUT_PADDING_ANGLE, getDonutLabelPositions } from "../utils/donutLabels";
 import {
-  Users,
   Smartphone,
   Globe,
   Activity,
@@ -25,8 +27,6 @@ import {
   CartesianGrid,
   PieChart,
   Pie,
-  Cell,
-  Legend,
   BarChart,
   Bar,
 } from "recharts";
@@ -46,6 +46,7 @@ const PIE_COLORS = [
   COLORS.amber,
   COLORS.rose,
   COLORS.violet,
+  COLORS.zinc,
 ];
 
 export default function Summary() {
@@ -55,6 +56,9 @@ export default function Summary() {
   const [, setLoading] = useState(true);
   const [stats, setStats] = useState({
     total: 0,
+    browser: 0,
+    bot: 0,
+    unknown: 0,
     desktop: 0,
     mobile: 0,
     topCountry: "scanning...",
@@ -81,7 +85,7 @@ export default function Summary() {
         const allData = snapshot.docs.map((doc) => {
           const data = doc.data();
           const createdAt = tsToDate(data.timestamp, new Date(0));
-          return { ...data, createdAt, id: doc.id };
+          return { ...data, createdAt, id: doc.id, traffic: classifyVisit(data.userAgent) };
         });
 
         // 1. Set All-Time Total
@@ -93,82 +97,38 @@ export default function Summary() {
 
         // Calc Stats (Based on FILTERED Data)
         const total = filteredData.length;
+        const traffic = countVisitTraffic(filteredData);
+        const browserVisits = filteredData.filter((d) => d.traffic === "browser");
 
-        const mobileCount = filteredData.filter((d) =>
+        const mobileCount = browserVisits.filter((d) =>
           ["Android", "iOS"].includes(d.os)
         ).length;
 
-        const desktopCount = filteredData.filter((d) =>
+        const desktopCount = browserVisits.filter((d) =>
           ["Windows", "MacOS", "Linux"].includes(d.os)
         ).length;
 
         // Granular OS Counts
-        const windowsCount = filteredData.filter(
+        const windowsCount = browserVisits.filter(
           (d) => d.os === "Windows"
         ).length;
-        const macCount = filteredData.filter((d) => d.os === "MacOS").length;
-        const androidCount = filteredData.filter(
+        const macCount = browserVisits.filter((d) => d.os === "MacOS").length;
+        const androidCount = browserVisits.filter(
           (d) => d.os === "Android"
         ).length;
-        const iosCount = filteredData.filter((d) => d.os === "iOS").length;
+        const iosCount = browserVisits.filter((d) => d.os === "iOS").length;
 
-        // Top Country
-        const countries = {};
-        filteredData.forEach((d) => {
-          const c = d.country || "Unknown";
-          countries[c] = (countries[c] || 0) + 1;
-        });
-        const topCountry =
-          Object.entries(countries).sort((a, b) => b[1] - a[1])[0]?.[0] ||
-          "N/A";
+        const countries = getVisitTrafficBreakdown(filteredData, "country");
+        const topCountry = [...countries].sort((a, b) => b.regular - a.regular)
+          .find(({ regular }) => regular > 0)?.name ?? "N/A";
+        const geo = countries.slice(0, 8);
 
-        // Geo for Chart (Top 8)
-        const geo = Object.entries(countries)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 8)
-          .map(([name, value]) => ({ name, value }));
+        const source = aggregateVisitSources(browserVisits);
 
-        // Traffic Sources
-        const sources = {};
-        filteredData.forEach((d) => {
-          let r = d.referrer || "Direct";
-          
-          // Skip localhost entries from appearing in the chart
-          if (
-            r === "Localhost" || 
-            r.toLowerCase().includes("localhost") || 
-            r.includes("127.0.0.1") ||
-            d.ip === "127.0.0.1" ||
-            d.ip === "::1"
-          ) {
-            return;
-          }
-
-          try {
-            if (r.startsWith("http")) {
-              r = new URL(r).hostname.replace("www.", "");
-            } else if (r.startsWith("android-app://")) {
-              r = r.split("//")[1].split("/")[0]; // extract package name
-            }
-          } catch {
-            // keep original if parse fails
-          }
-          sources[r] = (sources[r] || 0) + 1;
-        });
-        const source = Object.entries(sources)
-          .sort((a, b) => b[1] - a[1])
-          .slice(0, 5)
-          .map(([name, value]) => ({ name, value }));
-
-        // OS / Devices Breakdown
-        const osCount = {};
-        filteredData.forEach((d) => {
-          const o = d.os || "Unknown";
-          osCount[o] = (osCount[o] || 0) + 1;
-        });
-        const os = Object.entries(osCount)
-          .sort((a, b) => b[1] - a[1])
-          .map(([name, value]) => ({ name, value }));
+        const os = getVisitTrafficBreakdown(filteredData, "os").map((entry, index) => ({
+          ...entry,
+          fill: PIE_COLORS[index % PIE_COLORS.length],
+        }));
 
         // Group by calendar day (ISO key for reliable sorting, display label for chart)
         const dailyMap = {};
@@ -186,9 +146,10 @@ export default function Summary() {
           .map(([, { label, count }]) => ({ name: label, value: count }));
 
         setStats({
-          total, // This is FILTERED total
-          desktop: total ? Math.round((desktopCount / total) * 100) : 0,
-          mobile: total ? Math.round((mobileCount / total) * 100) : 0,
+          total,
+          ...traffic,
+          desktop: desktopCount,
+          mobile: mobileCount,
           topCountry,
           chartData,
           geo,
@@ -211,6 +172,17 @@ export default function Summary() {
   }, [timeRange]);
 
   const timeRangeLabel = VISIT_TIME_RANGES.find((opt) => opt.value === timeRange)?.label || timeRange;
+  const largestSource = Math.max(1, ...stats.source.map(({ value }) => value));
+  const trafficBreakdown = [
+    { label: VISIT_TRAFFIC.browser.label, value: stats.browser, color: "bg-emerald-500" },
+    { label: "Detected Bots", value: stats.bot, color: "bg-amber-500" },
+    { label: "Unclassified", value: stats.unknown, color: "bg-zinc-500" },
+  ];
+  const browserBreakdown = [
+    { label: "Desktop & Laptop", value: stats.desktop.toLocaleString(), Icon: Monitor },
+    { label: "Mobile", value: stats.mobile.toLocaleString(), Icon: Smartphone },
+    { label: "Top Country", value: stats.topCountry, Icon: Globe },
+  ];
 
   return (
     <div className="space-y-6">
@@ -251,40 +223,49 @@ export default function Summary() {
         </div>
       )}
 
-      {/* KPI Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <TacticalCard
-          title="Views in Range"
-          value={stats.total}
-          icon={<Eye size={20} className="text-blue-500" />}
-          sub={`Last ${timeRange === "Total" ? "History" : timeRange}`}
-          delay={0}
-          filterLabel={timeRangeLabel}
-        />
-        <TacticalCard
-          title="Desktop & Laptop Users"
-          value={`${stats.desktop}%`}
-          icon={<Monitor size={20} className="text-emerald-500" />}
-          sub="Workstations"
-          delay={100}
-          filterLabel={timeRangeLabel}
-        />
-        <TacticalCard
-          title="Mobile Users"
-          value={`${stats.mobile}%`}
-          icon={<Smartphone size={20} className="text-amber-500" />}
-          sub="Handhelds"
-          delay={200}
-          filterLabel={timeRangeLabel}
-        />
-        <TacticalCard
-          title="Top Country"
-          value={stats.topCountry}
-          icon={<Globe size={20} className="text-rose-500" />}
-          sub="Most Visits"
-          delay={300}
-          filterLabel={timeRangeLabel}
-        />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="tactical-card min-w-0 space-y-4 p-4 sm:p-5" aria-labelledby="total-views-title">
+          <div>
+            <h2 id="total-views-title" className="flex items-center gap-2 text-[11px] font-bold font-mono uppercase tracking-widest text-zinc-400">
+              <Eye size={16} className="text-blue-400" aria-hidden="true" /> Total Views
+            </h2>
+            <p className="mt-1 text-3xl font-bold font-mono tabular-nums text-zinc-100">{stats.total.toLocaleString()}</p>
+          </div>
+
+          <div className="flex h-1.5 overflow-hidden rounded-full bg-zinc-800" aria-hidden="true">
+            {trafficBreakdown.map(({ label, value, color }) => (
+              <span key={label} className={color} style={{ width: `${stats.total ? (value / stats.total) * 100 : 0}%` }} />
+            ))}
+          </div>
+
+          <dl className="grid grid-cols-3 gap-2 sm:gap-4">
+            {trafficBreakdown.map(({ label, value, color }) => (
+              <div key={label} className="min-w-0">
+                <dt className="flex items-start gap-1.5 text-[10px] font-mono leading-tight text-zinc-400 sm:text-xs">
+                  <span className={`mt-1 size-1.5 shrink-0 rounded-full ${color}`} aria-hidden="true" />
+                  {label}
+                </dt>
+                <dd className="mt-1 text-base font-bold font-mono tabular-nums text-zinc-100">{value.toLocaleString()}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section className="tactical-card min-w-0 p-4 sm:p-5" aria-labelledby="browser-breakdown-title">
+          <h2 id="browser-breakdown-title" className="mb-2 text-[11px] font-bold font-mono uppercase tracking-widest text-zinc-400">
+            Regular Visit Breakdown
+          </h2>
+          <dl className="divide-y divide-zinc-800">
+            {browserBreakdown.map(({ label, value, Icon }) => (
+              <div key={label} className="flex min-w-0 items-center justify-between gap-3 py-2">
+                <dt className="flex items-center gap-2 text-xs font-mono text-zinc-400">
+                  <Icon size={15} className="shrink-0 text-zinc-500" aria-hidden="true" /> {label}
+                </dt>
+                <dd className="min-w-0 break-words text-right text-sm font-bold font-mono tabular-nums text-zinc-100">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       </div>
 
       {/* Row 2: Desktop OS Breakdown */}
@@ -339,7 +320,7 @@ export default function Summary() {
               <Radar size={14} className="text-emerald-500" /> Visitor Trend
             </h3>
             <p className="text-[10px] text-zinc-600 font-mono mt-1">
-              Traffic pattern over time
+              All recorded traffic over time
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -408,225 +389,179 @@ export default function Summary() {
 
       {/* Analytics Drill-Down Grid */}
       <div className="space-y-6">
-        {/* OS Ecosystem (Donut) */}
-        <div className="tactical-card p-6 flex flex-col hover:border-emerald-500/30 transition-colors duration-300">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest font-mono flex items-center gap-2">
-              <Monitor size={14} className="text-blue-500" /> Operating Systems
+        {/* Operating Systems */}
+        <section className="tactical-card min-w-0 p-4 sm:p-6" aria-labelledby="traffic-os-title">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h3 id="traffic-os-title" className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-zinc-300">
+              <Monitor size={14} className="shrink-0 text-blue-500" aria-hidden="true" /> Operating Systems
             </h3>
-            <span className="text-[9px] font-mono text-zinc-600 bg-zinc-800/50 px-2 py-0.5 rounded border border-zinc-700/50">
-              {timeRangeLabel}
-            </span>
+            <span className="shrink-0 rounded border border-zinc-700/50 px-2 py-0.5 font-mono text-[10px] text-zinc-400">{timeRangeLabel}</span>
           </div>
-          <div className="min-h-[360px] relative">
-            {stats.os.length > 0 ? (
-              <>
-                <ResponsiveContainer width="100%" height={360}>
-                  <PieChart>
+          {stats.os.length > 0 ? (
+            <div className="grid items-center gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="h-56 min-w-0 sm:h-64">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart margin={{ top: 12, bottom: 12, left: 56, right: 56 }}>
                     <Pie
                       data={stats.os}
-                      innerRadius={75}
-                      outerRadius={105}
-                      paddingAngle={5}
-                      startAngle={90}
-                      endAngle={-270}
-                      dataKey="value"
-                      stroke="none"
-                      label={({ percent }) => `${(percent * 100).toFixed(0)}%`}
+                      dataKey="total"
+                      nameKey="name"
+                      startAngle={0}
+                      endAngle={360}
+                      innerRadius="58%"
+                      outerRadius="84%"
+                      paddingAngle={DONUT_PADDING_ANGLE}
+                      label={<OperatingSystemLabel entries={stats.os} />}
                       labelLine={false}
-                    >
-                      {stats.os.map((_entry, index) => (
-                        <Cell
-                          key={`cell-${index}`}
-                          fill={PIE_COLORS[index % PIE_COLORS.length]}
-                        />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "#18181b",
-                        border: "1px solid #27272a",
-                        borderRadius: "0px",
-                        fontFamily: "monospace",
-                      }}
-                      itemStyle={{ color: "#d4d4d8", fontSize: "14px" }}
-                      formatter={(value, name) => {
-                        const total = stats.os.reduce((sum, item) => sum + item.value, 0);
-                        const percent = total > 0 ? ((value / total) * 100).toFixed(1) : 0;
-                        return [`${value} (${percent}%)`, name];
-                      }}
+                      stroke="none"
                     />
-                    <Legend
-                      verticalAlign="bottom"
-                      height={70}
-                      iconType="rect"
-                      iconSize={12}
-                      wrapperStyle={{ paddingTop: '16px' }}
-                      formatter={(value) => {
-                        const total = stats.os.reduce((sum, item) => sum + item.value, 0);
-                        const itemData = stats.os.find(item => item.name === value);
-                        const percent = total > 0 && itemData ? ((itemData.value / total) * 100).toFixed(0) : 0;
-                        return (
-                          <span className="text-xs sm:text-sm font-mono text-zinc-400 font-medium uppercase ml-1.5 mr-3">
-                            {value} ({percent}%)
-                          </span>
-                        );
-                      }}
-                    />
+                    <Tooltip content={<TrafficBreakdownTooltip />} />
                   </PieChart>
                 </ResponsiveContainer>
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none pb-16">
-                  <span className="text-sm font-bold font-mono text-zinc-400 tracking-wider uppercase">
-                    Systems
-                  </span>
-                </div>
-              </>
-            ) : (
-              <div className="h-full flex flex-col items-center justify-center text-zinc-600">
-                <Monitor size={32} className="mb-2 opacity-30" />
-                <p className="text-xs font-mono">No data for this time range</p>
               </div>
-            )}
-          </div>
-        </div>
+              <TrafficBreakdownTable entries={stats.os} groupLabel="System" />
+            </div>
+          ) : <p className="py-8 text-center font-mono text-xs text-zinc-400">No classified visits in this time range.</p>}
+        </section>
 
-        {/* Geo Distribution (Bar) */}
-        <div className="tactical-card p-6 hover:border-emerald-500/30 transition-colors duration-300">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest font-mono flex items-center gap-2">
-              <Globe size={14} className="text-emerald-500" /> Top Locations
+        {/* Top Locations */}
+        <section className="tactical-card min-w-0 p-4 sm:p-6" aria-labelledby="traffic-locations-title">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h3 id="traffic-locations-title" className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-zinc-300">
+              <Globe size={14} className="shrink-0 text-emerald-500" aria-hidden="true" /> Top Locations
             </h3>
-            <span className="text-[9px] font-mono text-zinc-600 bg-zinc-800/50 px-2 py-0.5 rounded border border-zinc-700/50">
-              {timeRangeLabel}
-            </span>
+            <span className="shrink-0 rounded border border-zinc-700/50 px-2 py-0.5 font-mono text-[10px] text-zinc-400">{timeRangeLabel}</span>
           </div>
-          <div className="h-[300px]">
-            {stats.geo.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={stats.geo} margin={{ left: 0, right: 0 }}>
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#27272a"
-                    vertical={false}
-                  />
-                  <XAxis
-                    dataKey="name"
-                    tick={{
-                      fill: "#71717a",
-                      fontSize: 10,
-                      fontFamily: "monospace",
-                    }}
-                    axisLine={false}
-                    tickLine={false}
-                    dy={10}
-                  />
-                  <YAxis
-                    tick={{
-                      fill: "#71717a",
-                      fontSize: 10,
-                      fontFamily: "monospace",
-                    }}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "#27272a", opacity: 0.4 }}
-                    contentStyle={{
-                      backgroundColor: "#18181b",
-                      border: "1px solid #27272a",
-                      borderRadius: "0px",
-                      fontFamily: "monospace",
-                    }}
-                    itemStyle={{ color: "#10b981", fontSize: "12px" }}
-                    labelStyle={{ color: "#71717a", fontSize: "12px", marginBottom: "4px" }}
-                  />
-                  <Bar
-                    dataKey="value"
-                    fill={COLORS.emerald}
-                    barSize={40}
-                    radius={[2, 2, 0, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex flex-col items-center justify-center text-zinc-600">
-                <Globe size={32} className="mb-2 opacity-30" />
-                <p className="text-xs font-mono">No data for this time range</p>
+          {stats.geo.length > 0 ? (
+            <div className="space-y-4">
+              <div className="h-56 min-w-0 sm:h-72">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={stats.geo} margin={{ top: 8, right: 8 }} barCategoryGap="27%" maxBarSize={36}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
+                    <XAxis
+                      dataKey="name"
+                      tick={{ fill: "#a1a1aa", fontSize: 10, fontFamily: "monospace" }}
+                      tickFormatter={(name) => name.length > 13 ? name.slice(0, 12) + "…" : name}
+                      minTickGap={10}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <YAxis
+                      allowDecimals={false}
+                      width={62}
+                      tick={{ fill: "#a1a1aa", fontSize: 10, fontFamily: "monospace" }}
+                      label={{ value: "Visits", angle: -90, position: "insideLeft", fill: "#a1a1aa", fontSize: 10 }}
+                      axisLine={false}
+                      tickLine={false}
+                    />
+                    <Tooltip cursor={{ fill: "#27272a", opacity: 0.4 }} content={<TrafficBreakdownTooltip />} />
+                    <Bar dataKey="regular" name="Regular Visits" stackId="traffic" fill={COLORS.emerald} />
+                    <Bar dataKey="bot" name="Detected Bots" stackId="traffic" fill={COLORS.amber} />
+                  </BarChart>
+                </ResponsiveContainer>
               </div>
-            )}
-          </div>
-        </div>
+              <TrafficBreakdownTable entries={stats.geo} groupLabel="Country" />
+            </div>
+          ) : <p className="py-8 text-center font-mono text-xs text-zinc-400">No classified visits in this time range.</p>}
+        </section>
 
-        {/* Traffic Sources (Horizontal Bar) */}
-        <div className="tactical-card p-6 hover:border-emerald-500/30 transition-colors duration-300">
-          <div className="flex items-center justify-between mb-6">
-            <h3 className="text-xs font-bold text-zinc-400 uppercase tracking-widest font-mono flex items-center gap-2">
-              <Activity size={14} className="text-amber-500" /> Traffic Sources
+        <section className="tactical-card min-w-0 p-4 sm:p-6" aria-labelledby="visit-sources-title">
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <h3 id="visit-sources-title" className="flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-zinc-300">
+              <Activity size={14} className="shrink-0 text-amber-500" aria-hidden="true" /> Regular Visit Sources
             </h3>
-            <span className="text-[9px] font-mono text-zinc-600 bg-zinc-800/50 px-2 py-0.5 rounded border border-zinc-700/50">
-              {timeRangeLabel}
-            </span>
+            <span className="shrink-0 rounded border border-zinc-700/50 px-2 py-0.5 font-mono text-[10px] text-zinc-400">{timeRangeLabel}</span>
           </div>
-          <div className="h-[250px]">
-            {stats.source.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart
-                  data={stats.source}
-                  layout="vertical"
-                  margin={{ left: 20 }}
-                >
-                  <CartesianGrid
-                    strokeDasharray="3 3"
-                    stroke="#27272a"
-                    horizontal={false}
-                  />
-                  <XAxis type="number" hide />
-                  <YAxis
-                    dataKey="name"
-                    type="category"
-                    tick={{
-                      fill: "#a1a1aa",
-                      fontSize: 12,
-                      fontFamily: "monospace",
-                      width: 150,
-                    }}
-                    width={150}
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "#27272a", opacity: 0.4 }}
-                    contentStyle={{
-                      backgroundColor: "#18181b",
-                      border: "1px solid #27272a",
-                      borderRadius: "0px",
-                      fontFamily: "monospace",
-                    }}
-                    itemStyle={{ color: "#d97706", fontSize: "12px" }}
-                    labelStyle={{ color: "#71717a", fontSize: "12px", marginBottom: "4px" }}
-                  />
-                  <Bar
-                    dataKey="value"
-                    fill={COLORS.amber}
-                    barSize={20}
-                    radius={[0, 4, 4, 0]}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full flex flex-col items-center justify-center text-zinc-600">
-                <Activity size={32} className="mb-2 opacity-30" />
-                <p className="text-xs font-mono">No data for this time range</p>
-              </div>
-            )}
-          </div>
-        </div>
+          {stats.source.length > 0 ? (
+            <>
+              <ul className="space-y-3 font-mono text-xs" aria-label="Visit count by source">
+                {stats.source.map(({ name, value, kind }) => (
+                  <li key={kind ?? `source:${name}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto]">
+                    <span className="break-words text-zinc-300">{name}</span>
+                    <span className="col-span-2 row-start-2 h-1.5 min-w-0 overflow-hidden rounded-full bg-zinc-800 sm:col-span-1 sm:col-start-2 sm:row-start-1" aria-hidden="true">
+                      <span className={`block h-full rounded-full ${kind ? "bg-zinc-500" : "bg-amber-500"}`} style={{ width: `${(value / largestSource) * 100}%` }} />
+                    </span>
+                    <span className="col-start-2 row-start-1 text-right font-bold tabular-nums text-zinc-100 sm:col-start-3">{value.toLocaleString()}</span>
+                  </li>
+                ))}
+              </ul>
+              {stats.source.some(({ kind }) => kind === "unknown") && (
+                <p className="mt-4 text-xs text-zinc-400">Source Unknown includes direct visits and visits where the referring app or site was hidden.</p>
+              )}
+            </>
+          ) : <p className="py-8 text-center font-mono text-xs text-zinc-400">No regular visits in this time range.</p>}
+        </section>
       </div>
     </div>
   );
 }
 
 // Enhanced Card Component
+function OperatingSystemLabel({ entries, name, fill, cx, cy, outerRadius }) {
+  const position = getDonutLabelPositions(entries, cx, cy, outerRadius).get(name);
+  if (!position) return null;
+  const { startX, startY, elbowX, x, y, textAnchor } = position;
+  const label = name.length > 8 ? `${name.slice(0, 7)}…` : name;
+
+  return (
+    <g aria-hidden="true" pointerEvents="none">
+      <polyline points={`${startX},${startY} ${elbowX},${y} ${x},${y}`} fill="none" stroke={fill} />
+      <text
+        x={x + (textAnchor === "start" ? 3 : -3)}
+        y={y}
+        textAnchor={textAnchor}
+        dominantBaseline="central"
+        className="fill-zinc-200 font-mono text-[10px]"
+      >
+        {label}
+      </text>
+    </g>
+  );
+}
+
+function TrafficBreakdownTooltip({ active, payload }) {
+  const entry = payload?.[0]?.payload;
+  if (!active || !entry) return null;
+
+  return (
+    <div className="max-w-48 break-words rounded border border-zinc-700 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 shadow-lg">
+      <p className="mb-1 font-bold">{entry.name}</p>
+      <p className="text-emerald-400">{entry.regular.toLocaleString()} Regular Visits</p>
+      <p className="text-amber-400">{entry.bot.toLocaleString()} Detected Bots</p>
+    </div>
+  );
+}
+
+function TrafficBreakdownTable({ entries, groupLabel }) {
+  return (
+    <table className="w-full table-fixed border-collapse text-left font-mono text-xs">
+      <caption className="pb-2 text-left text-[11px] text-zinc-400">
+        <span className="text-emerald-400">R = Regular Visits</span>
+        <span className="ml-3 text-amber-400">B = Detected Bots</span>
+      </caption>
+      <thead className="border-b border-zinc-700 text-zinc-400">
+        <tr>
+          <th scope="col" className="pb-2 font-medium">{groupLabel}</th>
+          <th scope="col" aria-label="Regular Visits" className="w-16 pb-2 text-right font-medium text-emerald-400">R</th>
+          <th scope="col" aria-label="Detected Bots" className="w-16 pb-2 text-right font-medium text-amber-400">B</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-zinc-800 text-zinc-200">
+        {entries.map(({ name, regular, bot, fill }) => (
+          <tr key={name}>
+            <th scope="row" className="break-words py-2 pr-2 font-medium">
+              {fill && <span className="mr-2 inline-block size-2 rounded-sm" style={{ backgroundColor: fill }} aria-hidden="true" />}
+              {name}
+            </th>
+            <td className="py-2 text-right tabular-nums">{regular.toLocaleString()}</td>
+            <td className="py-2 text-right tabular-nums">{bot.toLocaleString()}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 function TacticalCard({ title, value, icon, sub, delay = 0, filterLabel }) {
   return (
     <div

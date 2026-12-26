@@ -7,8 +7,7 @@
 [![Vite](https://img.shields.io/badge/Vite-Build%20Tool-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%2B%20Auth-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
 [![PNPM](https://img.shields.io/badge/PNPM-Workspaces-F69220?style=for-the-badge&logo=pnpm&logoColor=white)](https://pnpm.io)
-[![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
-[![Open Source](https://img.shields.io/badge/Open%20Source-Yes-brightgreen?style=for-the-badge&logo=open-source-initiative&logoColor=white)](https://opensource.org/)
+[![License](https://img.shields.io/badge/License-MIT--Style_with_Attribution-green?style=for-the-badge)](LICENSE)
 
 
 *“The goal is to turn data into information, and information into insight.”*
@@ -40,24 +39,20 @@
 
 ## 📖 Overview
 
-This repository contains a full-stack, integrated system built to serve as my personal developer portfolio while showing modern coding practices. Instead of relying on third-party services like Google Analytics or hardcoding content, I built a custom system. 
+I built this project to publish my developer portfolio, monitor its traffic, and manage its content. Both apps live in a pnpm workspace and use the same Firebase project.
 
-It consists of two main applications built within a PNPM workspace:
-1. A **high-speed public portfolio** that silently tracks visitor data.
-2. A private, secure **Dashboard** that shows traffic in real-time and acts as a Content Management System (CMS) to update the public site instantly.
+- **Public portfolio** (`apps/portfolio`) displays profile information, experience, projects, GitHub activity, and contact links. It also records visits in Firestore.
+- **Private dashboard** (`apps/dashboard`) shows real-time traffic, manages visitor records and portfolio content, and displays admin session history.
 
 ---
 
 ## ✨ Key Features
 
-Based on the actual implementation, the system provides:
-
 ### 🌐 The Public Portfolio
-In the frontend section of the portfolio website, I have included my experience, GitHub account, projects, open-source contributions, social media profiles, resume, and an ‘About Me’ section. If you would like to add or modify anything, you have full freedom to do so.
 
-- **Dynamic Content:** All profile data, bios, projects, and experiences sync in real-time from Firestore.
-- **Silent Data Tracking:** Automatically captures visitor info including location, Operating System, hardware type, and referral links.
-- **Modern UX:** Built with a dark-mode-first aesthetic using Tailwind CSS, featuring subtle scroll-reveal animations and a **fully responsive** bento-grid layout optimized for all device sizes.
+- **Portfolio Content.** The responsive portfolio shows a bio, resume, tech stack, experience, projects, open-source contributions, and social links. Published profile and project content syncs from Firestore.
+- **GitHub Cards.** GitHub Stats, Most Used Languages, and GitHub Streak load `profile/stats.svg`, `profile/top-langs.svg`, and `profile/streak.svg` from the configured user's GitHub profile repository. Each card offers a profile link if its image is unavailable.
+- **Visit Tracking.** The site records visit time, browser and OS information, screen resolution, approximate IP-based location, and referral information when available.
 
 ---
 
@@ -69,35 +64,28 @@ A private control panel built to monitor and manage the entire portfolio. It is 
   - **Desktop/Laptop:** Click the **Install** icon located directly inside the browser's URL address bar.
   - > **⚠️ Browser Compatibility Note:** It is highly recommended to use **Google Chrome** for installation. Some browsers (like Brave) may occasionally block PWA prompts or hide the install buttons on both mobile and desktop platforms.
 
-#### A. Analytics Dashboard (Grouped Data)
-The Analytics engine provides clear insights into visitor information and how they use the site:
-- **Device & OS Info:** Detailed lists of visitor hardware like MacBook, Windows, Linux, Android, and iOS devices.
-- **Location Mapping:** Shows where visitors are coming from across the world.
-- **Activity Trends:** Clear graphs showing when users are most active (highs and lows).
-- **Traffic Sources:** Analysis of where visitors found your link, such as LinkedIn, X, Google, or other sites.
+#### A. Analytics Dashboard
 
-#### B. Recent Visitors (Real-Time List)
-A live feed of visitor information for quick monitoring:
-- **Live Metrics:** Shows the exact visit time, IP address, and device type.
-- **Appoximate Location:** Shows City and Country based on IP address. 
-  > **Note:** This location is an estimation based on IP and may not be 100% exact.
+- **Traffic Overview.** Choose a date range from the last 24 hours to a year, or select all history. See total views and the visit trend, plus desktop and mobile counts and the top country for regular visits.
+- **Bot Detection.** The dashboard reads recorded user-agent strings to identify signals associated with crawlers and automated browsers. It classifies logged views as **Regular Visits**, **Detected Bots**, or **Unclassified**. These counts are estimates based on the available signals. The OS and location charts show regular and bot counts side by side.
+- **Visit Sources.** The source chart groups web and app referrals under platform names such as LinkedIn and X. Tagged links, referrers, and app signals help identify the source. Visits without enough information appear as **Source Unknown**.
 
-#### C. Content Management (Live Edit)
-A simple interface that lets the owner control **~100% of the frontend portfolio** without any coding or new deployments:
-- **Text Control:** Quickly update bios, skills, project notes, and work experience.
-- **Section Visibility:** Hide or show entire sections (like Projects or Tech Stack) instantly.
-- **Profile Photo:** Paste any hosted image URL directly in the dashboard to update your avatar — no code changes needed.
+#### B. Recent Visitors
 
-#### D. Visitor Management (Data Control)
-Tools to manage and clean up your visitor data:
-- **Record Deletion:** Permanently remove specific visitor records or entry history.
-- **Data Cleanup:** Helps keep your analytics accurate and relevant.
+- **Live Visit Feed.** Shows the time, IP address, approximate city and country, OS, source, visitor ID, and traffic category for each recorded visit.
+- **Independent Filters.** Filter by date range and traffic category. Recent Visitors and Analytics remember their own time ranges within the browser tab.
 
-#### E. Security Audit & Session History
-A dedicated section to monitor dashboard logins and ensure the system is safe:
-- **Login Tracking:** Detailed logs of every login and logout, including the device, IP, and location used.
-- **Active Sessions:** A live list of all current administrative sessions.
-- **Security Check:** Allows the owner to see *who* accessed the dashboard and *from where*, preventing any unwanted access.
+#### C. Content Management
+
+Edit your profile and photo URL, resume, experience, project entries, contribution links, social links, GitHub settings, section labels, and visibility. Select **Save Configuration** to publish the changes to the portfolio.
+
+#### D. Visitor Management
+
+Filter visit records by date, country, OS, source, or IP address. Delete individual records or selected records in bulk.
+
+#### E. Session History
+
+Review recent sign-in and sign-out events, including available device and location details. The dashboard estimates the active-device count from the latest session events and their expiry times.
 
 ---
 
@@ -108,36 +96,32 @@ A dedicated section to monitor dashboard logins and ensure the system is safe:
 | **Core Framework** | React 19 & Vite | Lightning-fast HMR and minimal bundle footprint. |
 | **Workspace** | PNPM | Shared local dependencies and parallel script execution. |
 | **Styling** | Tailwind CSS v4 | Utility-first rapid UI development. |
-| **Backend & Database** | Firebase (Firestore + Auth) | Real-time NoSQL document streaming, serverless backend, and encrypted auth. |
-| **Data Visualization** | Recharts & D3 | Highly performant geometric data rendering for the dashboard. |
-| **Data Tracking** | `ua-parser-js` & IP APIs | Advanced data detection for hardware and location. |
+| **Backend & Database** | Firebase Authentication, Cloud Firestore & Vercel Functions | Admin sign-in, real-time data, and server-side security key verification. |
+| **Data Visualization** | Recharts | Visit trends and operating-system and location charts. |
+| **Visit Tracking** | Browser signals & IP geolocation APIs | OS, approximate location, referral source, and bot classification. |
 
 ---
 
 ## 🏗️ How It Works
 
-This project uses a modern **workspace setup** to keep everything organized.
-
-1. **The Tracking Loop:** When a user visits the public portfolio, a small script captures their device and location data. This is sent silently to Firestore.
-2. **The Update System:** The dashboard app stays connected to Firestore. As new data arrives, the dashboard graphs update instantly to show live traffic.
-3. **The Content Loop:** When you update your bio or projects in the Dashboard, the changes are saved to Firestore. The public site sees these changes and updates immediately without a page refresh.
+1. The public portfolio writes a visit event to the `visits` collection. Referrer URLs are reduced to the referring origin or app identifier before being stored.
+2. The private dashboard listens for Firestore updates and recalculates the selected traffic metrics as new records arrive.
+3. **Save Configuration** writes to `portfolio/config`. The public portfolio listens to that document and displays the published changes without a reload.
 
 ---
 
 ## 🔐 Security Information
 
-- **Privacy by Design:** There is no "Create Account" or signup page. No one can create an account from the website itself.
-- **Manual Account Setup:** Admin logins (Email/Password) must be created directly inside the **Firebase Console**. This keeps your dashboard access private and under your control.
-- **Private Login:** The dashboard requires a valid Firebase login to see any page.
-- **Server-Verified Two-Step Login:** After Email/Password sign-in, the dashboard sends your Firebase ID token and security key to a Vercel Serverless Function (`apps/dashboard/api/verify-mfa.js`). Only when both pass on the server does it mint a Firebase **custom token** (`sign_in_provider == 'custom'`). The security key never lives in Firestore or browser code.
-- **Environment Protection:** Firebase client config and server-only secrets are stored in local `.env` files (never committed to GitHub). `VITE_FIREBASE_*` values are public browser config; server secrets (`ADMIN_UID`, `ADMIN_SECURITY_KEY`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`) must **never** use the `VITE_` prefix.
-- **Database Rules:** Use [`firestore.rules`](firestore.rules) (UID-pinned + `sign_in_provider == 'custom'`, schema-validated, default-deny, append-only audit logs) so even a stolen password cannot access Firestore without passing `/api/verify-mfa`.
+- **Admin Account.** Provision the email/password account in the Firebase Console and configure its UID in the dashboard environment and Firestore rules.
+- **Server-Verified Two-Step Login.** After email/password sign-in, the dashboard sends the Firebase ID token and entered security key to `apps/dashboard/api/verify-mfa.js`. The server checks the account and key before issuing the Firebase custom token required by the admin rules.
+- **Environment Variables.** `VITE_FIREBASE_*` values are public browser configuration. Keep the dashboard's server-side settings and credentials in the deployment environment or an uncommitted local `.env` file, without the `VITE_` prefix.
+- **Database Rules.** Admin reads and writes require the configured UID and `sign_in_provider == 'custom'`. Public clients can read the published portfolio configuration and submit schema-validated visit events. Admin audit logs are append-only. [Firestore rules](firestore.rules)
 
 ---
 
 ## 🧑‍💻 Installation & Setup Guide
 
-Want to run this ecosystem locally? Because this is a configured PNPM workspace, it takes less than two minutes.
+You’ll need Node.js, pnpm, a Firebase project with Firestore, and a Vercel environment for the dashboard’s security-key endpoint.
 
 ### 1. Clone the Repository
 ```bash
@@ -150,10 +134,7 @@ This system consists of two distinct applications that are designed to be deploy
 - **The Frontend Portfolio:** The public-facing website your visitors see.
 - **The Admin Dashboard:** The private monitoring and content management system.
 
-To ensure both applications can communicate with your Firebase backend, you must configure environment variables for **each** app individually.
-
-1. Navigate to `apps/portfolio/` and copy the `.env.example` file to create a new `.env` file for the frontend.
-2. Navigate to `apps/dashboard/` and copy the `.env.example` file to create a new `.env` file for the admin panel.
+Copy the [portfolio template](apps/portfolio/.env.example) to `apps/portfolio/.env` and the [dashboard template](apps/dashboard/.env.example) to `apps/dashboard/.env`. Point both apps at the same Firebase project.
 
 Open both `.env` files and add your Firebase project details:
 ```bash
@@ -172,7 +153,7 @@ VITE_FIREBASE_APP_ID="..."
 4. **Create Your Account**: You must create your login email and password directly inside the Firebase Authentication console (in the "Users" tab). For security reasons, the app only has a "Login" page and does not have a public "Create Account" page. You will use these Firebase credentials to log into your Admin Dashboard.
 
 ### 4. Configure Server-Side Security Key (Vercel Environment Variables)
-The dashboard verifies your second factor on the server via `apps/dashboard/api/verify-mfa.js` (100% free on **Vercel Hobby + Firebase Spark** — no Blaze plan or Cloud Functions required).
+The dashboard verifies the security key with the Vercel Function at `/api/verify-mfa`.
 
 1. In **Firebase Console > Project Settings > Service accounts**, click **Generate new private key** to download your service account JSON *(keep it private — never commit it to Git)*.
 2. In **Firebase Console > Authentication > Users**, copy your admin account **UID**.
@@ -212,20 +193,26 @@ pnpm install
 ```
 
 ### 7. Start Development Servers
-This will boot up both the Portfolio and Dashboard development servers in parallel.
+Run this from the repository root to start both Vite apps. Use the URLs printed in the terminal.
 ```bash
 pnpm run dev
+```
+
+For the full dashboard sign-in flow, run `vercel dev` for the configured dashboard project from `apps/dashboard`, or open its Vercel deployment. The plain Vite dashboard server serves the UI. The sign-in flow also needs the `/api/verify-mfa` function. [Vercel local development](https://vercel.com/docs/cli/dev)
+
+### Build Both Apps
+
+```bash
+pnpm run build
 ```
 
 ---
 
 ## 📖 Usage Instructions
 
-1. **Access the Portfolio:** Navigate to the local URL provided by Vite (usually `http://localhost:5173`) to view the public-facing site.
-2. **Access the Dashboard:** Navigate to the dashboard URL (usually `http://localhost:5174` for UI via `pnpm run dev`, or run `vercel dev` inside `apps/dashboard` to also serve `/api/verify-mfa` locally).
-3. **Login:** Authenticate using your Firebase credentials.
-4. **Manage Content:** Click on the "Content Manager" menu to edit your profile, add projects, or update your experience. Changes will instantly reflect on the portfolio.
-5. **View Analytics:** Check the standard dashboard view to see live traffic data as you open and refresh the portfolio in other tabs.
+1. **Sign In.** Use your Firebase email and password, then enter the configured security key.
+2. **Publish Content.** Open **Content Management**, edit your portfolio data, and select **Save Configuration**.
+3. **Check Traffic.** Open the portfolio in another tab, then check **Recent Visitors** for the recorded visit or **Analytics Dashboard** for totals. For a source check, open a deployed portfolio URL with a tag such as `?utm_source=linkedin`. Localhost visits appear as **Local Testing** and are excluded from the source chart.
 
 ---
 
@@ -245,13 +232,11 @@ This project was built primarily for personal use. However, if you find bugs or 
 
 ## 📜 License
 
-⚠️ **IMPORTANT NOTICE FOR FORKING:**
-If you fork or clone this repository to use as your own portfolio, **most personal content is managed directly from the Dashboard** — minimal code edits required. Simply:
-1. Configure your own **Firebase** project and add your credentials to the `.env` files.
-2. Log into your Dashboard → **Content Manager** and fill in your own name, bio, social links, experience, projects, and paste your profile photo URL.
-3. Everything else — GitHub stats, section visibility, and all displayed text — updates live from the dashboard.
+- **Attribution.** If you use, modify, or distribute this software, credit Yash RK Mishra and link to the [original GitHub repository](https://github.com/YashMishra0101/Portfolio-Website-With-Analytics-Dashboard) in your README, documentation, About page, or credits, as required by the [license](LICENSE).
 
-Please read the LICENSE carefully before using this project.
+**Forking for your own portfolio.** Use your own Firebase project and replace the original author's personal information, including bundled defaults and personal media, before deploying. Use **Content Management** to publish your own profile, projects, links, and GitHub settings.
+
+Read the [full license](LICENSE) before using or distributing this project.
 
 <br/>
 
