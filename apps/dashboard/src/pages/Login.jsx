@@ -227,6 +227,15 @@ export default function Login() {
         return;
       }
 
+      if (response.status === 404) {
+        isSubmittingRef.current = false;
+        setSecurityKeyError(
+          "Verification endpoint (/api/verify-mfa) not found. Restart dev server or deploy to Vercel."
+        );
+        setLoading(false);
+        return;
+      }
+
       // Failed verification (401 / 429 / 403 / 500)
       const newAttempts = keyAttempts + 1;
       setKeyAttempts(newAttempts);
