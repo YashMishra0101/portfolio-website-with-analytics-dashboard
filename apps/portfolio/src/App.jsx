@@ -1,7 +1,5 @@
 import { useState, useEffect } from "react";
 import GitHubStatsCards from "./GitHubStatsCards";
-import { logVisit, db } from "./utils/analytics";
-import { doc, onSnapshot } from "firebase/firestore";
 import {
   BriefcaseBusiness,
   Building2,
@@ -18,9 +16,6 @@ import {
   Rocket,
   Share2,
 } from "lucide-react";
-
-const CONTENT_DOC_COLLECTION = "portfolio";
-const CONTENT_DOC_ID = "config";
 
 function TechBadge({ children, className = "" }) {
   return (
@@ -231,28 +226,35 @@ function App() {
   const [config, setConfig] = useState(DEFAULT_CONFIG);
   const [configLoaded, setConfigLoaded] = useState(false);
 
-  // Sync from Firebase in real-time
+  // Render the portfolio shell while Firebase loads, then listen for live updates.
   useEffect(() => {
-    if (!db) return;
-    const unsub = onSnapshot(
-      doc(db, CONTENT_DOC_COLLECTION, CONTENT_DOC_ID),
-      (docSnap) => {
-        if (docSnap.exists()) {
-          setConfig(mergeConfig(docSnap.data()));
-        }
-        setConfigLoaded(true);
-      },
-      (err) => {
-        console.error("Firebase sync error:", err);
-        setConfigLoaded(true); // still show fallback defaults
-      }
-    );
-    return () => unsub();
-  }, []);
+    let disposed = false;
+    let unsubscribe;
 
-  // Log visit once
-  useEffect(() => {
-    logVisit();
+    const handleSyncError = (error) => {
+      if (disposed) return;
+      console.error("Firebase sync error:", error);
+      setConfigLoaded(true);
+    };
+
+    import("./utils/analytics")
+      .then(({ subscribeToPortfolioConfig, logVisit }) => {
+        if (disposed) return;
+
+        unsubscribe = subscribeToPortfolioConfig((data) => {
+          if (disposed) return;
+          if (data) setConfig(mergeConfig(data));
+          setConfigLoaded(true);
+        }, handleSyncError);
+
+        logVisit().catch((error) => console.error("Analytics: Failed to log visit", error));
+      })
+      .catch(handleSyncError);
+
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
   }, []);
 
   // Always dark
@@ -323,6 +325,8 @@ function App() {
                     <img
                       src={profilePhotoUrl}
                       alt="Profile"
+                      fetchPriority="high"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="w-full h-full object-cover"
                     />
@@ -737,6 +741,7 @@ function App() {
                 <img
                   src="https://media.giphy.com/media/WUlplcMpOCEmTGBtBW/giphy.gif"
                   alt="Coding"
+                  loading="lazy"
                   referrerPolicy="no-referrer"
                   className="w-8 h-8 -ml-1 animate-bounce rounded-full"
                 />

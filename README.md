@@ -41,44 +41,54 @@ I built this project to publish my developer portfolio, monitor its traffic, and
 
 ## ✨ Key Features
 
-### 🌐 The Public Portfolio
-
-- **Portfolio Content.** The responsive portfolio shows a bio, resume, tech stack, experience, projects, open-source contributions, and social links. Published profile and project content syncs from Firestore.
-- **GitHub Cards.** GitHub Stats, Most Used Languages, and GitHub Streak load `profile/stats.svg`, `profile/top-langs.svg`, and `profile/streak.svg` from the configured user's GitHub profile repository. Each card offers a profile link if its image is unavailable.
-- **Visit Tracking.** The site records visit time, browser and OS information, screen resolution, approximate IP-based location, and referral information when available.
-
----
-
 ### 🛡️ The Dashboard (Control Center)
-A private control panel built to monitor and manage the entire portfolio. It is protected by Firebase Authentication (Email/Password), a **server-verified security key** via Vercel Serverless Function (`/api/verify-mfa`), and strict default-deny Firestore security rules.
+A private admin panel for monitoring traffic and editing your portfolio. Access is protected by Firebase Email/Password login, a **server-verified security key** (`/api/verify-mfa`), and strict Firestore database rules.
 
-- **📱 Install Anywhere (Progressive Web App)** — Engineered with PWA support, allowing native-like installation. 
-  - **Mobile:** Open the hosted link in your browser, tap the browser menu, and select "**Add to Home screen**".
-  - **Desktop/Laptop:** Click the **Install** icon located directly inside the browser's URL address bar.
-  - > **⚠️ Browser Compatibility Note:** It is highly recommended to use **Google Chrome** for installation. Some browsers (like Brave) may occasionally block PWA prompts or hide the install buttons on both mobile and desktop platforms.
+- **📱 Install as an App (PWA)** — Install the dashboard on your phone or computer so it opens like a native app.
+  - **Mobile:** Open the hosted link in your browser, open the browser menu, and tap **Add to Home screen**.
+  - **Desktop/Laptop:** Click the **Install** icon in your browser's address bar.
+  - > **Note:** Currently, use **Google Chrome** for the best experience. Some browsers (like Brave) may hide the install prompt.
 
 #### A. Analytics Dashboard
 
-- **Traffic Overview.** Choose a date range from the last 24 hours to a year, or select all history. See total views and the visit trend, plus desktop and mobile counts and the top country for regular visits.
-- **Bot Detection.** The dashboard reads recorded user-agent strings to identify signals associated with crawlers and automated browsers. It classifies logged views as **Regular Visits**, **Detected Bots**, or **Unclassified**. These counts are estimates based on the available signals. The OS and location charts show regular and bot counts side by side.
-- **Visit Sources.** The source chart groups web and app referrals under platform names such as LinkedIn and X. Tagged links, referrers, and app signals help identify the source. Visits without enough information appear as **Source Unknown**.
+- **Real-Time Traffic Overview.** Shows a **Live / Offline** status badge and lets you view data from the last 24 hours up to 1 year, or all time. Displays total views, a traffic trend chart, desktop vs. mobile counts, top country, and individual **Windows**, **MacOS**, **Android**, and **iOS** cards for regular visitors.
+- **Smart Bot Detection.** Labels visits as **Regular Visits**, **Detected Bots**, or **Unclassified** without blocking anyone. It combines browser automation checks, known bot and security-scanner names, invalid screen sizes, and cloud/scanner network checks while avoiding normal home networks and common consumer VPNs.
+- **OS & Location Charts.** Shows an **Operating Systems** donut chart and a **Top Locations** bar chart, each paired with a simple table comparing **Regular Visits** and **Detected Bots** side by side.
+- **Visit Sources.** Groups visitors by where they came from (such as LinkedIn, X, GitHub, Google, and WhatsApp) using links, referrers, and campaign tags. Local testing visits are excluded from the chart, and unknown sources appear as **Source Unknown**.
 
 #### B. Recent Visitors
 
-- **Live Visit Feed.** Shows the time, IP address, approximate city and country, OS, source, visitor ID, and traffic category for each recorded visit.
-- **Independent Filters.** Filter by date range and traffic category. Recent Visitors and Analytics remember their own time ranges within the browser tab.
+- **Live Visit Feed.** Shows the live connection status and each visit's date/time, IP address, approximate city and country, operating system, traffic source, visitor ID, and traffic badge. Hover over any bot badge to see why it was flagged.
+- **Quick Filters with Counts.** Filter by date range and traffic type, with live counts shown directly on each button (**All Visits**, **Regular Visits**, **Detected Bot**, **Unclassified**). Both **Recent Visitors** and **Analytics** remember their own selected time range in the current tab.
 
 #### C. Content Management
 
-Edit your profile and photo URL, resume, experience, project entries, contribution links, social links, GitHub settings, section labels, and visibility. Select **Save Configuration** to publish the changes to the portfolio.
+- **Live Portfolio Editor.** Update your profile photo (paste a direct image link with live preview — no file upload needed), name, role, bio, highlighted keywords, availability status, footer tagline, resume link and toggle, social links, GitHub settings, headings/button labels, and show/hide toggles for each section (**Tech Stack**, **Experience**, **GitHub Stats**, **Projects**, **Connect**).
+- **Easy List Editing.** Add, edit, delete, and reorder **Experience** (with job/internship/freelance and remote/office/hybrid options), **Projects** (with status badges, description, link, and tech tags), and **Open Source Contributions**.
+- **Safe Publishing.** Tracks unsaved changes, checks links and email addresses before saving, shows clear success/error alerts, and updates the live portfolio right after you click **Save Configuration**.
 
 #### D. Visitor Management
 
-Filter visit records by date, country, OS, source, or IP address. Delete individual records or selected records in bulk.
+- **Flexible Filtering.** Filter saved visits by preset dates, custom start/end dates, country, OS, traffic source, or IP address, with an active filter count, total/filtered counts, and a one-click reset.
+- **Single & Bulk Delete.** Remove one visit or select multiple records at once, with confirmation prompts so nothing is deleted accidentally.
 
 #### E. Session History
 
-Review recent sign-in and sign-out events, including available device and location details. The dashboard estimates the active-device count from the latest session events and their expiry times.
+- **Sign-In Logs & Active Devices.** Tracks successful sign-ins, sign-outs, and failed security-key attempts (**KEY FAILED**), and estimates how many devices are currently signed in.
+- **Device & Location Details.** Displays OS, browser, device model, whether the session used a normal **Browser**, **Installed App**, or **Minimal UI**, and Google Maps links for approximate IP-based locations.
+
+---
+
+### 🌐 The Public Portfolio
+
+- **Complete Bento-Style Portfolio.** A responsive layout featuring your profile photo, availability badge, bio (with highlighted keywords), resume card, 15-item tech stack, experience, projects, open-source contributions, GitHub activity, contact links, and tagline. All links and email addresses are checked for safety before rendering.
+- **Fast Loading & Live Updates.** Shows default content immediately while Firebase loads in the background, prioritizes key images, animates sections smoothly as you scroll, and caches repeat assets for faster reloads. Updates saved in the dashboard appear live without refreshing the page.
+- **GitHub Activity Cards.** Displays **GitHub Stats**, **Most Used Languages**, and **GitHub Streak** directly from the configured user's GitHub profile repository, with loading placeholders and a fallback profile link if an image is unavailable.
+- **Privacy-Friendly Visit Tracking.** Records visit time, a visitor ID (preventing duplicate counts on quick refreshes), browser/OS, screen size, approximate location (with backup lookup APIs if one fails), and where the visitor came from — saving only the site domain or app name instead of full referral URLs. Also recognizes campaign links (`utm_source`, `source`, `ref`), social click tags, in-app browsers, and reloads.
+- **Lightweight Bot Detection Checks.** Runs quick browser checks to spot headless or automated tools and tags those visits for the dashboard — without slowing down or blocking any visitor.
+
+> [!TIP]
+> **Easy UI Customization:** Don't love the frontend design? You can freely redesign or tweak the UI in `apps/portfolio` using any AI tool and simple prompts. The Firebase backend, database setup, and analytics work independently — just include an instruction in your prompt to keep the new UI synced and working with the existing dashboard and Firebase backend (keeping the Firestore connection, config fields, and visit-tracking calls intact).
 
 ---
 
@@ -90,8 +100,9 @@ Review recent sign-in and sign-out events, including available device and locati
 | **Workspace** | PNPM | Shared local dependencies and parallel script execution. |
 | **Styling** | Tailwind CSS v4 | Utility-first rapid UI development. |
 | **Backend & Database** | Firebase Authentication, Cloud Firestore & Vercel Functions | Admin sign-in, real-time data, and server-side security key verification. |
-| **Data Visualization** | Recharts | Visit trends and operating-system and location charts. |
-| **Visit Tracking** | Browser signals & IP geolocation APIs | OS, approximate location, referral source, and bot classification. |
+| **Data Visualization** | Recharts | Visit trends, OS donut chart, and location stacked bar chart. |
+| **PWA & Caching** | `vite-plugin-pwa` (Workbox) | Dashboard installability, service worker updates, and offline caching. |
+| **Device & Visit Tracking** | `ua-parser-js`, browser signals & IP geolocation APIs | OS/device detection, approximate location, referral source, and multi-signal bot classification. |
 
 ---
 
@@ -106,7 +117,8 @@ Review recent sign-in and sign-out events, including available device and locati
 ## 🔐 Security Information
 
 - **Admin Account.** Provision the email/password account in the Firebase Console and configure its UID in the dashboard environment and Firestore rules.
-- **Server-Verified Two-Step Login.** After email/password sign-in, the dashboard sends the Firebase ID token and entered security key to `apps/dashboard/api/verify-mfa.js`. The server checks the account and key before issuing the Firebase custom token required by the admin rules.
+- **Server-Verified Two-Step Login.** After email/password sign-in, the dashboard sends your Firebase token and security key to `apps/dashboard/api/verify-mfa.js`. The server checks that the request comes from the same site, limits repeated failed attempts (5 tries per 15 minutes with a short delay), verifies the key safely, logs failed attempts, and issues the custom login token required by the database rules. Incomplete logins are signed out automatically.
+- **Browser Security & Search Privacy.** Both apps include modern security headers via `vercel.json` (content rules, clickjacking protection, HTTPS enforcement, and strict referrer/permission defaults). The dashboard also tells search engines not to index or archive it (`noindex, nofollow, noarchive`).
 - **Environment Variables.** `VITE_FIREBASE_*` values are public browser configuration. Keep the dashboard's server-side settings and credentials in the deployment environment or an uncommitted local `.env` file, without the `VITE_` prefix.
 - **Database Rules.** Admin reads and writes require the configured UID and `sign_in_provider == 'custom'`. Public clients can read the published portfolio configuration and submit schema-validated visit events. Admin audit logs are append-only. [Firestore rules](firestore.rules)
 
@@ -150,7 +162,7 @@ The dashboard verifies the security key with the Vercel Function at `/api/verify
 
 1. In **Firebase Console > Project Settings > Service accounts**, click **Generate new private key** to download your service account JSON *(keep it private — never commit it to Git)*.
 2. In **Firebase Console > Authentication > Users**, copy your admin account **UID**.
-3. Add these **server-only** environment variables to **Vercel Dashboard > Dashboard Project > Settings > Environment Variables** (and your local `apps/dashboard/.env` if running `vercel dev`). **Do NOT add a `VITE_` prefix:**
+3. Add these **server-only** environment variables to **Vercel Dashboard > Dashboard Project > Settings > Environment Variables** (and your local `apps/dashboard/.env` for `pnpm run dev` or `vercel dev`). **Do NOT add a `VITE_` prefix:**
 ```bash
 ADMIN_UID="your_firebase_auth_admin_uid"
 ADMIN_SECURITY_KEY="your_strong_random_security_key"
@@ -191,7 +203,7 @@ Run this from the repository root to start both Vite apps. Use the URLs printed 
 pnpm run dev
 ```
 
-For the full dashboard sign-in flow, run `vercel dev` for the configured dashboard project from `apps/dashboard`, or open its Vercel deployment. The plain Vite dashboard server serves the UI. The sign-in flow also needs the `/api/verify-mfa` function. [Vercel local development](https://vercel.com/docs/cli/dev)
+`pnpm run dev` starts both Vite apps and includes a dev-only middleware in `apps/dashboard/vite.config.js` that serves `/api/verify-mfa` locally when your server-side variables are present in `apps/dashboard/.env`. You can also run `vercel dev` from `apps/dashboard` or test on your Vercel deployment. [Vercel local development](https://vercel.com/docs/cli/dev)
 
 ### Build Both Apps
 

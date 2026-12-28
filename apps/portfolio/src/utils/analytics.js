@@ -6,6 +6,8 @@ import {
   collection,
   addDoc,
   serverTimestamp,
+  doc,
+  onSnapshot,
 } from "firebase/firestore";
 
 // All Firebase config is loaded from .env — nothing hardcoded
@@ -19,7 +21,7 @@ const firebaseConfig = {
 };
 
 // Initialize Firebase only if config is valid
-export let db;
+let db;
 try {
   if (firebaseConfig.apiKey && firebaseConfig.apiKey !== "your_api_key_here") {
     const app = initializeApp(firebaseConfig);
@@ -29,6 +31,16 @@ try {
   }
 } catch (error) {
   console.error("Firebase init error", error);
+}
+
+export function subscribeToPortfolioConfig(onConfig, onError) {
+  if (!db) return;
+
+  return onSnapshot(
+    doc(db, "portfolio", "config"),
+    (snapshot) => onConfig(snapshot.exists() ? snapshot.data() : null),
+    onError
+  );
 }
 
 // Match Firestore rules max lengths so legitimate events are never rejected
