@@ -3,11 +3,16 @@
 # Portfolio-Website-With-Analytics-Dashboard
 **A professional, dual-application system combining a high-speed public portfolio with a secure, real-time analytics and content management dashboard.**
 
+[![Free of Cost: 100%](https://img.shields.io/badge/Free%20of%20Cost-100%25-4c1?style=for-the-badge)](LICENSE)
+[![Dashboard PWA: Enabled](https://img.shields.io/badge/PWA-Enabled-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](apps/dashboard/vite.config.js)
+
 [![React](https://img.shields.io/badge/React-Framework-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-Build%20Tool-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev)
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%2B%20Auth-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
 [![PNPM](https://img.shields.io/badge/PNPM-Workspaces-F69220?style=for-the-badge&logo=pnpm&logoColor=white)](https://pnpm.io)
+
 [![License](https://img.shields.io/badge/License-MIT--Style_with_Attribution-green?style=for-the-badge)](LICENSE)
+[![Repository: Open Source](https://img.shields.io/badge/Repository-Open%20Source-111827?style=for-the-badge)](https://github.com/YashMishra0101/portfolio-website-with-analytics-dashboard)
 
 
 *“The goal is to turn data into information, and information into insight.”*
