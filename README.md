@@ -9,6 +9,7 @@
 [![PNPM](https://img.shields.io/badge/PNPM-Workspaces-F69220?style=for-the-badge&logo=pnpm&logoColor=white)](https://pnpm.io)
 [![License](https://img.shields.io/badge/License-MIT--Style_with_Attribution-green?style=for-the-badge)](LICENSE)
 [![Repository: Open Source](https://img.shields.io/badge/Repository-Open%20Source-111827?style=for-the-badge)](https://github.com/YashMishra0101/portfolio-website-with-analytics-dashboard)
+<br/>
 [![Free of Cost: 100%](https://img.shields.io/badge/Free%20of%20Cost-100%25-4c1?style=for-the-badge)](LICENSE)
 [![Dashboard PWA: Enabled](https://img.shields.io/badge/PWA-Enabled-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](apps/dashboard/vite.config.js)
 
