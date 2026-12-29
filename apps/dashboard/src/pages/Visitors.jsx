@@ -1,14 +1,11 @@
-import { useState, useEffect, useMemo } from "react";
-import { collection, query, orderBy, onSnapshot } from "firebase/firestore";
-import { db } from "../firebase";
-import { tsToDate, formatTimestamp } from "../utils/timestamp";
-import { getVisitRangeStart, useVisitTimeRange } from "../utils/visitTimeRanges";
+import { useState } from "react";
+import { formatTimestamp } from "../utils/timestamp";
+import { useVisitTimeRange } from "../utils/visitTimeRanges";
 import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
-import { classifyVisit, countVisitTraffic, getVisitTrafficReason, VISIT_TRAFFIC } from "../utils/visitTraffic";
+import { countVisitTraffic, VISIT_TRAFFIC } from "../utils/visitTraffic";
 import { getVisitSource } from "../utils/visitSources";
-import useVisitNetworks from "../hooks/useVisitNetworks";
-import { getVisitNetwork, NETWORK_BADGES } from "../utils/visitNetworks";
-import { countVisitNetworks, formatHostingCount, HOSTING_NETWORK_NOTE } from "../utils/visitNetworkCounts";
+import useDashboardVisits from "../hooks/useDashboardVisits";
+import { HOSTING_NETWORK_NOTE } from "../utils/visitNetworks";
 
 const trafficFilters = [
   ["all", "All Visits"],
@@ -19,64 +16,25 @@ const trafficBadge = {
   browser: "border-emerald-500/30 text-emerald-400",
   bot: "border-amber-500/30 text-amber-400",
   unknown: "border-zinc-700 text-zinc-400",
+  hosting: "border-violet-500/30 text-violet-300",
+  vpnProxy: "border-sky-500/30 text-sky-300",
 };
 
-function VisitNetworkBadge({ type }) {
-  const badge = NETWORK_BADGES[type];
-  if (!badge) return null;
+function VisitTrafficBadge({ visit }) {
+  const { traffic, trafficReason } = visit;
   return (
-    <span title={type === "hosting" ? HOSTING_NETWORK_NOTE : undefined}
-      className={`border px-1.5 py-0.5 text-[9px] font-mono uppercase ${badge.color}`}>
-      {badge.label}
+    <span title={traffic === "hosting" ? HOSTING_NETWORK_NOTE : trafficReason ?? undefined}
+      className={`inline-block border px-1.5 py-0.5 text-[9px] font-mono uppercase ${trafficBadge[traffic]}`}>
+      {VISIT_TRAFFIC[traffic].label}
     </span>
   );
 }
 
 export default function Visitors() {
-  const [visits, setVisits] = useState([]);
   const [timeRange, setTimeRange] = useVisitTimeRange("recent-visitors");
   const [trafficFilter, setTrafficFilter] = useState("all");
-  const [streamState, setStreamState] = useState("loading");
-
-  useEffect(() => {
-    const q = query(collection(db, "visits"), orderBy("timestamp", "desc"));
-    const unsub = onSnapshot(
-      q,
-      (snapshot) => {
-        const data = snapshot.docs.map((doc) => {
-          const visit = doc.data();
-          return {
-            ...visit,
-            id: doc.id,
-            traffic: classifyVisit(visit),
-            trafficReason: getVisitTrafficReason(visit),
-          };
-        });
-        data.sort((a, b) => {
-          const timeA = tsToDate(a.timestamp, new Date(0)).getTime();
-          const timeB = tsToDate(b.timestamp, new Date(0)).getTime();
-          return timeB - timeA;
-        });
-        setVisits(data);
-        setStreamState("live");
-      },
-      (error) => {
-        console.error("Error fetching visitors:", error);
-        setStreamState("offline");
-      }
-    );
-    return () => unsub();
-  }, []);
-  const visitsInRange = useMemo(() => {
-    const startTime = getVisitRangeStart(timeRange);
-    if (!startTime) return visits;
-    return visits.filter((visit) => {
-      const date = tsToDate(visit.timestamp, null);
-      return date && date >= startTime;
-    });
-  }, [visits, timeRange]);
-  const networks = useVisitNetworks(visitsInRange);
-  const networkCounts = countVisitNetworks(visitsInRange, (visit) => getVisitNetwork(visit, networks));
+  const { visitsInRange, hasSnapshot, error } = useDashboardVisits(timeRange);
+  const streamState = error ? "offline" : hasSnapshot ? "live" : "loading";
   const counts = { all: visitsInRange.length, ...countVisitTraffic(visitsInRange) };
   const visibleVisits = trafficFilter === "all"
     ? visitsInRange
@@ -102,7 +60,7 @@ export default function Visitors() {
         </div>
       </div>
 
-      <div role="group" aria-label="Recent visitors counts and traffic filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
+      <div role="group" aria-label="Recent visitors counts and traffic filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
         {trafficFilters.map(([value, label]) => (
           <button
             key={value}
@@ -116,16 +74,9 @@ export default function Visitors() {
             }`}
           >
             <span>{label}</span>
-            <span className="font-bold tabular-nums">{streamState === "loading" ? "—" : counts[value]}</span>
+            <span className="font-bold tabular-nums">{hasSnapshot ? counts[value].toLocaleString() : "—"}</span>
           </button>
         ))}
-        <div title={HOSTING_NETWORK_NOTE}
-          className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border border-zinc-800 bg-zinc-900 px-3 py-2 text-[11px] font-mono text-zinc-300">
-          <span>Hosting Network</span>
-          <span className="font-bold tabular-nums">
-            {streamState === "loading" ? "—" : formatHostingCount(networkCounts, visitsInRange.length)}
-          </span>
-        </div>
       </div>
 
       {/* Visitor Cards */}
@@ -141,12 +92,9 @@ export default function Visitors() {
               <div>
                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">Date & Time</p>
                 <p className="text-zinc-400 text-[11px] font-mono">{formatTimestamp(v.timestamp)}</p>
-                <span
-                  title={v.trafficReason ?? undefined}
-                  className={`mt-1 inline-block border px-1.5 py-0.5 text-[9px] font-mono uppercase ${trafficBadge[v.traffic]}`}
-                >
-                  {VISIT_TRAFFIC[v.traffic].label}
-                </span>
+                {v.traffic !== "hosting" && v.traffic !== "vpnProxy" && (
+                  <div className="mt-1"><VisitTrafficBadge visit={v} /></div>
+                )}
               </div>
 
               {/* Location */}
@@ -163,7 +111,7 @@ export default function Visitors() {
                     <div className="w-1 h-1 bg-emerald-500 rounded-full animate-pulse shrink-0"></div>
                     <span className="min-w-0 break-all text-emerald-400 text-[11px] font-mono font-semibold">{v.ip}</span>
                   </div>
-                  <VisitNetworkBadge type={getVisitNetwork(v, networks)} />
+                  {(v.traffic === "hosting" || v.traffic === "vpnProxy") && <VisitTrafficBadge visit={v} />}
                 </div>
               </div>
             </div>

@@ -3,11 +3,7 @@ import { isKnownHostingProvider } from "./visitTraffic.js";
 
 export const NETWORK_BATCH_SIZE = 8;
 const leaseweb = /\bleaseweb\b/i;
-export const NETWORK_BADGES = {
-  vpnProxy: { label: "VPN / Proxy", color: "border-sky-500/30 text-sky-300" },
-  hosting: { label: "Hosting Network", color: "border-violet-500/30 text-violet-300" },
-  unknown: { label: "Network Unknown", color: "border-zinc-700 text-zinc-400" },
-};
+export const HOSTING_NETWORK_NOTE = "Hosting Network means the visit came from an IP address used by a hosting company.";
 
 export function getLookupIp(ip) {
   return typeof ip === "string" && ip.length <= 45 && /[.:]/.test(ip) && /^[0-9a-f:.]+$/i.test(ip)
@@ -15,7 +11,7 @@ export function getLookupIp(ip) {
     : undefined;
 }
 
-export function getVisitNetwork(visit, networks) {
+function getVisitNetwork(visit, networks) {
   const detected = networks.get(getLookupIp(visit.ip));
   if (detected && detected !== "unknown") return detected;
 
@@ -26,6 +22,12 @@ export function getVisitNetwork(visit, networks) {
     return "hosting";
   }
   return detected;
+}
+
+export function getDashboardTraffic(visit, networks) {
+  if (visit.traffic === "bot") return "bot";
+  const network = getVisitNetwork(visit, networks);
+  return network === "hosting" || network === "vpnProxy" ? network : visit.traffic;
 }
 
 export async function fetchVisitNetworks(ips, signal) {

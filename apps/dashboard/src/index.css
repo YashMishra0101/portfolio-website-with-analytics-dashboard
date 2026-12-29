@@ -10,6 +10,14 @@
   *:focus {
     outline: none !important;
   }
+
+  :where(a[href], button, select, input[type="checkbox"]):not(:disabled, [aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :where(button, select, input[type="checkbox"]):is(:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
+  }
 }
 
 @layer components {

@@ -26,6 +26,7 @@ export default function useVisitNetworks(visits) {
     const { signal } = controller;
     const candidates = new Set();
     for (const visit of visits) {
+      if (visit.traffic === "bot") continue;
       const ip = getLookupIp(visit.ip);
       if (ip && !session.networks.has(ip)) candidates.add(ip);
     }

@@ -50,17 +50,17 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 #### A. Analytics Dashboard
 
-- **Real-Time Traffic Overview.** Shows a **Live / Offline** status badge and lets you view data from the last 24 hours up to 1 year, or all time. Displays total views, a traffic trend chart, desktop vs. mobile counts, top country, and individual **Windows**, **MacOS**, **Android**, and **iOS** cards for regular visitors.
-- **Smart Bot Detection.** Labels visits as **Regular Visits**, **Detected Bots**, or **Unclassified** without blocking anyone. It combines browser automation checks, known bot and security-scanner names, invalid screen sizes, and cloud/scanner network checks while avoiding normal home networks and common consumer VPNs.
-- **Network Counts.** Total Views shows **Hosting Network** visits from IPs associated with server providers and **VPN / Proxy** visits from IPs flagged as relays. Both counts follow the selected date range. A visit can have a network label and still count as regular traffic or a bot. When both network labels apply, **VPN / Proxy** takes priority.
-- **OS & Location Charts.** The **Operating Systems** donut uses violet markers for systems with hosting visits. **Top Locations** shows those visits in a separate violet bar. Both charts include a table with **Regular Visits**, **Detected Bots**, and **Hosting Network** counts.
+- **Real-Time Traffic Overview.** Shows a **Live / Offline** status badge and lets you view data from the last 24 hours up to 1 year, or all time. Displays total views and a visitor trend chart, plus desktop and mobile counts and the top country for regular visits.
+- **Traffic Categories.** Each visit belongs to one category. A bot signal, such as browser automation, a known scanner, or invalid screen dimensions, assigns **Detected Bots**. For other visits, a detected **VPN / Proxy** takes priority over **Hosting Network**. Visits with neither detection appear under **Regular Visits** or **Unclassified** based on browser signals.
+- **Network Counts.** **Hosting Network** identifies IPs associated with server providers, and **VPN / Proxy** identifies flagged VPNs or proxies. Both counts follow the selected date range. As background lookups complete, a visit can move to another category while **Total Views** stays the same.
+- **OS & Location Charts.** The **Operating Systems** donut sits below the traffic overview and marks hosting and VPN traffic. The compact row below it shows total visits across all traffic categories for **Windows**, **macOS**, **Android**, **iOS**, **Linux**, and **Unknown**. **Top Locations** uses a stacked bar per country. Both charts include tables with all five traffic categories.
 - **Visit Sources.** Groups visitors by where they came from (such as LinkedIn, X, GitHub, Google, and WhatsApp) using links, referrers, and campaign tags. Local testing visits are excluded from the chart, and unknown sources appear as **Source Unknown**.
 
 #### B. Recent Visitors
 
 - **Live Visit Feed.** Shows the live connection status and each visit's date/time, IP address, approximate city and country, operating system, traffic source, visitor ID, and traffic badge. Hover over any bot badge to see why it was flagged.
-- **Network Badges.** Recent Visitors shows **VPN / Proxy** or **Hosting Network** beside flagged IPs and a Hosting Network count for its own date range. Lookups run in the background, and the dashboard can recognize known hosting providers from saved visit data when a lookup is unavailable. A dash means the available lookups could not confirm the count.
-- **Quick Filters with Counts.** Filter by date range and traffic type, with live counts shown directly on each button (**All Visits**, **Regular Visits**, **Detected Bot**, **Unclassified**). Both **Recent Visitors** and **Analytics** remember their own selected time range in the current tab.
+- **Network Badges.** Recent Visitors shows one category per row, with **VPN / Proxy** or **Hosting Network** displayed next to the IP for those categories. Lookups run in the background, and the dashboard can recognize known hosting providers from saved visit data when a lookup is unavailable.
+- **Quick Filters with Counts.** Filter by date range or any of the five traffic categories. **All Visits** counts every visit in the selected date range. **Recent Visitors** and **Analytics** remember their date ranges independently.
 
 #### C. Content Management
 

@@ -1,10 +1,11 @@
-import { countVisitNetwork } from "./visitNetworkCounts.js";
-
 export const VISIT_TRAFFIC = {
-  browser: { label: "Regular Visits" },
-  bot: { label: "Detected Bot" },
-  unknown: { label: "Unclassified" },
+  browser: { label: "Regular Visits", short: "R" },
+  bot: { label: "Detected Bots", short: "B" },
+  unknown: { label: "Unclassified", short: "U" },
+  hosting: { label: "Hosting Network", short: "H" },
+  vpnProxy: { label: "VPN / Proxy", short: "V" },
 };
+const EMPTY_COUNTS = { browser: 0, bot: 0, unknown: 0, hosting: 0, vpnProxy: 0 };
 
 // Check automation markers first because crawler/scanner user agents often include browser tokens.
 const botSignalMarker = /\[BotSignals:[^\]]+\]/i;
@@ -81,9 +82,6 @@ export function getVisitTrafficReason(visitOrUserAgent) {
   if (isp && scannerIsp.test(isp)) {
     return "Security scanner network";
   }
-  if (isKnownHostingProvider(isp)) {
-    return "Cloud or hosting network";
-  }
   if (isp && ((googleLlcIsp.test(isp) && !googleFiberIsp.test(isp)) || microsoftCorpIsp.test(isp))) {
     const isHeadlessOs = os === "" || os === "linux" || os === "unknown";
     if (isHeadlessOs || headlessScreenRes.has(screenRes)) {
@@ -101,23 +99,20 @@ export function classifyVisit(visitOrUserAgent) {
 }
 
 export function countVisitTraffic(visits) {
-  const counts = { browser: 0, bot: 0, unknown: 0 };
+  const counts = { ...EMPTY_COUNTS };
   for (const visit of visits) counts[visit.traffic]++;
   return counts;
 }
 
-export function getVisitTrafficBreakdown(visits, field, networkForVisit) {
+export function getVisitTrafficBreakdown(visits, field) {
   const groups = new Map();
   for (const visit of visits) {
-    if (visit.traffic !== "browser" && visit.traffic !== "bot") continue;
     const label = visit[field];
     const trimmed = typeof label === "string" ? label.trim() : "";
     const name = field === "os" && trimmed.toLowerCase() === "macos" ? "macOS" : trimmed || "Unknown";
-    const counts = groups.get(name) ?? { name, regular: 0, bot: 0, total: 0, hosting: 0, networkChecked: 0 };
-    if (visit.traffic === "browser") counts.regular++;
-    else counts.bot++;
+    const counts = groups.get(name) ?? { name, total: 0, ...EMPTY_COUNTS };
+    counts[visit.traffic]++;
     counts.total++;
-    countVisitNetwork(counts, networkForVisit?.(visit));
     groups.set(name, counts);
   }
   return [...groups.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
