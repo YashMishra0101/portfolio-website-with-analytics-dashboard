@@ -50,11 +50,42 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 #### A. Analytics Dashboard
 
-- **Real-Time Traffic Overview.** Shows a **Live / Offline** status badge and lets you view data from the last 24 hours up to 1 year, or all time. Displays total views and a visitor trend chart, plus desktop and mobile counts and the top country for regular visits.
-- **Traffic Categories.** Each visit belongs to one category. A bot signal, such as browser automation, a known scanner, or invalid screen dimensions, assigns **Detected Bots**. For other visits, a detected **VPN / Proxy** takes priority over **Hosting Network**. Visits with neither detection appear under **Regular Visits** or **Unclassified** based on browser signals.
-- **Network Counts.** **Hosting Network** identifies IPs associated with server providers, and **VPN / Proxy** identifies flagged VPNs or proxies. Both counts follow the selected date range. As background lookups complete, a visit can move to another category while **Total Views** stays the same.
-- **OS & Location Charts.** The **Operating Systems** donut sits below the traffic overview and marks hosting and VPN traffic. The compact row below it shows total visits across all traffic categories for **Windows**, **macOS**, **Android**, **iOS**, **Linux**, and **Unknown**. **Top Locations** uses a stacked bar per country. Both charts include tables with all five traffic categories.
-- **Visit Sources.** Groups visitors by where they came from (such as LinkedIn, X, GitHub, Google, and WhatsApp) using links, referrers, and campaign tags. Local testing visits are excluded from the chart, and unknown sources appear as **Source Unknown**.
+- **Real-Time Traffic Overview**
+  - **Live / Offline** shows the connection status.
+  - Date ranges run from the last 24 hours to one year, with an all-time option.
+  - **Total Views** counts every visit in the selected date range.
+
+- **Traffic Categories and Counts**
+  - Each visit is counted once, in the first matching category below.
+  - **Detected Bots** takes priority when the dashboard finds a signal such as browser automation, a known scanner, or invalid screen dimensions.
+  - **VPN / Proxy** covers visits from an IP flagged as a VPN or proxy.
+  - **Hosting Network** covers visits from an IP associated with a server provider.
+  - **Regular Visits** covers visits with recognizable browser signals after the categories above are checked.
+  - **Unclassified** covers visits with insufficient browser signals and no match above.
+  - All five counts follow the selected date range.
+  - Background lookups can move a visit between categories while **Total Views** stays the same.
+
+- **Regular Visit Breakdown**
+  - **Desktop & Laptop** counts regular visits from desktops and laptops.
+  - **Mobile** counts regular visits from mobile devices.
+  - **Top Country** shows the country with the most regular visits.
+
+- **Operating Systems**
+  - The donut appears below the traffic overview and shows visits by operating system, with markers for hosting and VPN traffic.
+  - The table lists the counts for each of the five traffic categories by operating system.
+  - The compact row shows visit totals for **Windows**, **macOS**, **Android**, **iOS**, **Linux**, and **Unknown** across all traffic categories.
+
+- **Visitor Trend**
+  - The chart shows how many visits were recorded per day across all five traffic categories.
+  - It displays up to the 30 most recent days with recorded visits in the selected date range.
+
+- **Top Locations**
+  - The chart shows up to eight countries ranked by total visits in the selected date range.
+  - Each country has a stacked bar and a table row showing the counts for all five traffic categories.
+
+- **Regular Visit Sources**
+  - Groups regular visits by referring site, app, or campaign tag, including sources such as LinkedIn, X, GitHub, Google, and WhatsApp.
+  - Local testing is excluded. Missing or unrecognized sources appear as **Source Unknown**.
 
 #### B. Recent Visitors
 
@@ -71,7 +102,7 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 #### D. Visitor Management
 
 - **Flexible Filtering.** Filter saved visits by preset dates, custom start/end dates, country, OS, traffic source, or IP address, with an active filter count, total/filtered counts, and a one-click reset.
-- **Single & Bulk Delete.** Remove one visit or select multiple records at once, with confirmation prompts so nothing is deleted accidentally.
+- **Single & Bulk Delete.** Remove unwanted visit records, such as detected bot traffic or test visits. Delete one record or select several to remove together. The dashboard asks for confirmation before deleting them.
 
 #### E. Session History
 
