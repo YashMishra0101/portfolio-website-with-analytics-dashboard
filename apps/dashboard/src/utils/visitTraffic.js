@@ -1,3 +1,5 @@
+import { countVisitNetwork } from "./visitNetworkCounts.js";
+
 export const VISIT_TRAFFIC = {
   browser: { label: "Regular Visits" },
   bot: { label: "Detected Bot" },
@@ -28,6 +30,10 @@ const googleLlcIsp = /\bgoogle\s*,?\s*llc\b/i;
 const microsoftCorpIsp = /\bmicrosoft\s+corp(?:oration)?\b/i;
 const headlessScreenRes = new Set(["800x600", "1024x768"]);
 const invalidScreenRes = new Set(["0x0", "1x1"]);
+
+export function isKnownHostingProvider(isp) {
+  return typeof isp === "string" && hostingIsp.test(isp);
+}
 
 function isAutomatedUserAgent(userAgent) {
   if (automationAgent.test(userAgent)) return true;
@@ -75,7 +81,7 @@ export function getVisitTrafficReason(visitOrUserAgent) {
   if (isp && scannerIsp.test(isp)) {
     return "Security scanner network";
   }
-  if (isp && hostingIsp.test(isp)) {
+  if (isKnownHostingProvider(isp)) {
     return "Cloud or hosting network";
   }
   if (isp && ((googleLlcIsp.test(isp) && !googleFiberIsp.test(isp)) || microsoftCorpIsp.test(isp))) {
@@ -100,17 +106,18 @@ export function countVisitTraffic(visits) {
   return counts;
 }
 
-export function getVisitTrafficBreakdown(visits, field) {
+export function getVisitTrafficBreakdown(visits, field, networkForVisit) {
   const groups = new Map();
   for (const visit of visits) {
     if (visit.traffic !== "browser" && visit.traffic !== "bot") continue;
     const label = visit[field];
     const trimmed = typeof label === "string" ? label.trim() : "";
     const name = field === "os" && trimmed.toLowerCase() === "macos" ? "macOS" : trimmed || "Unknown";
-    const counts = groups.get(name) ?? { name, regular: 0, bot: 0, total: 0 };
+    const counts = groups.get(name) ?? { name, regular: 0, bot: 0, total: 0, hosting: 0, networkChecked: 0 };
     if (visit.traffic === "browser") counts.regular++;
     else counts.bot++;
     counts.total++;
+    countVisitNetwork(counts, networkForVisit?.(visit));
     groups.set(name, counts);
   }
   return [...groups.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));

@@ -8,12 +8,13 @@ const SERVER_ENV_KEYS = [
   'FIREBASE_PROJECT_ID',
   'FIREBASE_CLIENT_EMAIL',
   'FIREBASE_PRIVATE_KEY',
+  'PROXYCHECK_API_KEY',
 ]
 
-// Dev-only middleware so `pnpm run dev` can serve /api/verify-mfa locally without `vercel dev`.
-function localVerifyMfaPlugin(env) {
+// Dev-only middleware for dashboard API routes.
+function localDashboardApiPlugin(env) {
   return {
-    name: 'local-verify-mfa-api',
+    name: 'local-dashboard-api',
     apply: 'serve',
     configureServer(server) {
       for (const key of SERVER_ENV_KEYS) {
@@ -22,47 +23,54 @@ function localVerifyMfaPlugin(env) {
         }
       }
 
-      server.middlewares.use('/api/verify-mfa', async (req, res) => {
-        const chunks = []
-        let totalBytes = 0
-        req.on('data', (chunk) => {
-          totalBytes += chunk.length
-          if (totalBytes <= 16384) chunks.push(chunk)
-        })
-        req.on('end', async () => {
-          if (totalBytes > 16384) {
-            res.statusCode = 413
-            res.setHeader('Content-Type', 'application/json; charset=utf-8')
-            res.end(JSON.stringify({ error: 'Payload too large' }))
-            return
-          }
+      const routes = [
+        ['/api/verify-mfa', () => import('./api/verify-mfa.js')],
+        ['/api/visit-networks', () => import('./api/visit-networks.js')],
+      ]
 
-          req.body = chunks.length > 0 ? Buffer.concat(chunks).toString('utf8') : ''
-          const wrappedRes = {
-            setHeader: (k, v) => res.setHeader(k, v),
-            status(code) {
-              res.statusCode = code
-              return wrappedRes
-            },
-            json(payload) {
-              res.end(JSON.stringify(payload))
-              return wrappedRes
-            },
-          }
-
-          try {
-            const { default: handler } = await import('./api/verify-mfa.js')
-            await handler(req, wrappedRes)
-          } catch (err) {
-            console.error('[local-verify-mfa-api]', err?.message || err)
-            if (!res.writableEnded) {
-              res.statusCode = 500
+      for (const [path, loadHandler] of routes) {
+        server.middlewares.use(path, (req, res) => {
+          const chunks = []
+          let totalBytes = 0
+          req.on('data', (chunk) => {
+            totalBytes += chunk.length
+            if (totalBytes <= 16384) chunks.push(chunk)
+          })
+          req.on('end', async () => {
+            if (totalBytes > 16384) {
+              res.statusCode = 413
               res.setHeader('Content-Type', 'application/json; charset=utf-8')
-              res.end(JSON.stringify({ error: 'Local verification API error.' }))
+              res.end(JSON.stringify({ error: 'Payload too large' }))
+              return
             }
-          }
+
+            req.body = chunks.length > 0 ? Buffer.concat(chunks).toString('utf8') : ''
+            const wrappedRes = {
+              setHeader: (k, v) => res.setHeader(k, v),
+              status(code) {
+                res.statusCode = code
+                return wrappedRes
+              },
+              json(payload) {
+                res.end(JSON.stringify(payload))
+                return wrappedRes
+              },
+            }
+
+            try {
+              const { default: handler } = await loadHandler()
+              await handler(req, wrappedRes)
+            } catch (err) {
+              console.error(`[local-dashboard-api] ${path}`, err?.message || err)
+              if (!res.writableEnded) {
+                res.statusCode = 500
+                res.setHeader('Content-Type', 'application/json; charset=utf-8')
+                res.end(JSON.stringify({ error: 'Local API error.' }))
+              }
+            }
+          })
         })
-      })
+      }
     },
   }
 }
@@ -73,7 +81,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [
       react(),
-      localVerifyMfaPlugin(env),
+      localDashboardApiPlugin(env),
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: ['favicon.png', 'pwa-icon-192.png', 'pwa-icon-512.png'],

@@ -1,12 +1,15 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { collection, query, orderBy, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { tsToDate } from "../utils/timestamp";
 import { getVisitRangeStart, useVisitTimeRange, VISIT_TIME_RANGES } from "../utils/visitTimeRanges";
 import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
+import useVisitNetworks from "../hooks/useVisitNetworks";
 import { classifyVisit, countVisitTraffic, getVisitTrafficBreakdown, VISIT_TRAFFIC } from "../utils/visitTraffic";
 import { aggregateVisitSources } from "../utils/visitSources";
 import { DONUT_PADDING_ANGLE, getDonutLabelPositions } from "../utils/donutLabels";
+import { getVisitNetwork } from "../utils/visitNetworks";
+import { countVisitNetworks, formatHostingCount, formatNetworkCount, HOSTING_NETWORK_NOTE } from "../utils/visitNetworkCounts";
 import {
   Smartphone,
   Globe,
@@ -38,6 +41,7 @@ const COLORS = {
   amber: "#d97706",
   rose: "#e11d48",
   violet: "#7c3aed",
+  hosting: "#a78bfa",
   zinc: "#52525b",
 };
 const PIE_COLORS = [
@@ -48,6 +52,7 @@ const PIE_COLORS = [
   COLORS.violet,
   COLORS.zinc,
 ];
+const NO_VISITS = [];
 
 export default function Summary() {
   const [timeRange, setTimeRange] = useVisitTimeRange("analytics");
@@ -61,11 +66,8 @@ export default function Summary() {
     unknown: 0,
     desktop: 0,
     mobile: 0,
-    topCountry: "scanning...",
     chartData: [],
-    geo: [],
-    source: [],
-    os: [],
+    visitsInRange: NO_VISITS,
     windows: 0,
     mac: 0,
     android: 0,
@@ -118,18 +120,6 @@ export default function Summary() {
         ).length;
         const iosCount = browserVisits.filter((d) => d.os === "iOS").length;
 
-        const countries = getVisitTrafficBreakdown(filteredData, "country");
-        const topCountry = [...countries].sort((a, b) => b.regular - a.regular)
-          .find(({ regular }) => regular > 0)?.name ?? "N/A";
-        const geo = countries.slice(0, 8);
-
-        const source = aggregateVisitSources(browserVisits);
-
-        const os = getVisitTrafficBreakdown(filteredData, "os").map((entry, index) => ({
-          ...entry,
-          fill: PIE_COLORS[index % PIE_COLORS.length],
-        }));
-
         // Group by calendar day (ISO key for reliable sorting, display label for chart)
         const dailyMap = {};
         filteredData.forEach((d) => {
@@ -147,14 +137,12 @@ export default function Summary() {
 
         setStats({
           total,
+          visitsInRange: filteredData,
+          networkRange: timeRange,
           ...traffic,
           desktop: desktopCount,
           mobile: mobileCount,
-          topCountry,
           chartData,
-          geo,
-          source,
-          os,
           windows: windowsCount,
           mac: macCount,
           android: androidCount,
@@ -171,17 +159,43 @@ export default function Summary() {
     return () => unsub();
   }, [timeRange]);
 
+  const rangeReady = stats.networkRange === timeRange;
+  const networks = useVisitNetworks(rangeReady ? stats.visitsInRange : NO_VISITS);
+  const source = useMemo(
+    () => aggregateVisitSources(stats.visitsInRange.filter((visit) => visit.traffic === "browser")),
+    [stats.visitsInRange],
+  );
+  const { geo, os, topCountry, networkCounts } = useMemo(() => {
+    const visits = stats.visitsInRange;
+    const networkForVisit = (visit) => rangeReady ? getVisitNetwork(visit, networks) : undefined;
+    const countries = getVisitTrafficBreakdown(visits, "country", networkForVisit);
+    return {
+      geo: countries.slice(0, 8),
+      os: getVisitTrafficBreakdown(visits, "os", networkForVisit).map((entry, index) => ({
+        ...entry,
+        fill: PIE_COLORS[index % PIE_COLORS.length],
+      })),
+      topCountry: [...countries].sort((a, b) => b.regular - a.regular)
+        .find(({ regular }) => regular > 0)?.name ?? "N/A",
+      networkCounts: countVisitNetworks(visits, networkForVisit),
+    };
+  }, [stats.visitsInRange, networks, rangeReady]);
+
   const timeRangeLabel = VISIT_TIME_RANGES.find((opt) => opt.value === timeRange)?.label || timeRange;
-  const largestSource = Math.max(1, ...stats.source.map(({ value }) => value));
+  const largestSource = Math.max(1, ...source.map(({ value }) => value));
   const trafficBreakdown = [
     { label: VISIT_TRAFFIC.browser.label, value: stats.browser, color: "bg-emerald-500" },
     { label: "Detected Bots", value: stats.bot, color: "bg-amber-500" },
     { label: "Unclassified", value: stats.unknown, color: "bg-zinc-500" },
   ];
+  const networkBreakdown = [
+    { label: "Hosting Network", count: networkCounts.hosting, color: "bg-violet-400" },
+    { label: "VPN / Proxy", count: networkCounts.vpnProxy, color: "bg-sky-400" },
+  ];
   const browserBreakdown = [
     { label: "Desktop & Laptop", value: stats.desktop.toLocaleString(), Icon: Monitor },
     { label: "Mobile", value: stats.mobile.toLocaleString(), Icon: Smartphone },
-    { label: "Top Country", value: stats.topCountry, Icon: Globe },
+    { label: "Top Country", value: stats.networkRange ? topCountry : "scanning...", Icon: Globe },
   ];
 
   return (
@@ -238,7 +252,7 @@ export default function Summary() {
             ))}
           </div>
 
-          <dl className="grid grid-cols-3 gap-2 sm:gap-4">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
             {trafficBreakdown.map(({ label, value, color }) => (
               <div key={label} className="min-w-0">
                 <dt className="flex items-start gap-1.5 text-[10px] font-mono leading-tight text-zinc-400 sm:text-xs">
@@ -248,20 +262,34 @@ export default function Summary() {
                 <dd className="mt-1 text-base font-bold font-mono tabular-nums text-zinc-100">{value.toLocaleString()}</dd>
               </div>
             ))}
+            {networkBreakdown.map(({ label, count, color }) => (
+              <div key={label} className="min-w-0">
+                <dt className="flex items-start gap-1.5 text-[10px] font-mono leading-tight text-zinc-400 sm:text-xs">
+                  <span className={`mt-1 size-1.5 shrink-0 rounded-full ${color}`} aria-hidden="true" />
+                  {label}
+                </dt>
+                <dd className="mt-1 text-base font-bold font-mono tabular-nums text-zinc-100">
+                  {rangeReady ? formatNetworkCount(count, networkCounts.networkChecked, stats.total) : "—"}
+                </dd>
+              </div>
+            ))}
           </dl>
+          <p className="text-[11px] leading-relaxed text-zinc-400">
+            {HOSTING_NETWORK_NOTE} VPN / Proxy means the visit came through a VPN or proxy. Either label can apply to a person or a bot.
+          </p>
         </section>
 
-        <section className="tactical-card min-w-0 p-4 sm:p-5" aria-labelledby="browser-breakdown-title">
+        <section className="tactical-card flex min-w-0 flex-col p-4 sm:p-5" aria-labelledby="browser-breakdown-title">
           <h2 id="browser-breakdown-title" className="mb-2 text-[11px] font-bold font-mono uppercase tracking-widest text-zinc-400">
             Regular Visit Breakdown
           </h2>
-          <dl className="divide-y divide-zinc-800">
+          <dl className="grid flex-1 auto-rows-fr divide-y divide-zinc-800">
             {browserBreakdown.map(({ label, value, Icon }) => (
-              <div key={label} className="flex min-w-0 items-center justify-between gap-3 py-2">
-                <dt className="flex items-center gap-2 text-xs font-mono text-zinc-400">
-                  <Icon size={15} className="shrink-0 text-zinc-500" aria-hidden="true" /> {label}
+              <div key={label} className="flex min-w-0 items-center justify-between gap-3 py-3">
+                <dt className="flex items-center gap-2 font-mono text-xs text-zinc-400 sm:text-sm">
+                  <Icon size={16} className="shrink-0 text-zinc-500" aria-hidden="true" /> {label}
                 </dt>
-                <dd className="min-w-0 break-words text-right text-sm font-bold font-mono tabular-nums text-zinc-100">{value}</dd>
+                <dd className="min-w-0 break-words text-right text-base font-bold font-mono tabular-nums text-zinc-100">{value}</dd>
               </div>
             ))}
           </dl>
@@ -397,13 +425,13 @@ export default function Summary() {
             </h3>
             <span className="shrink-0 rounded border border-zinc-700/50 px-2 py-0.5 font-mono text-[10px] text-zinc-400">{timeRangeLabel}</span>
           </div>
-          {stats.os.length > 0 ? (
+          {os.length > 0 ? (
             <div className="grid items-center gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
               <div className="h-56 min-w-0 sm:h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart margin={{ top: 12, bottom: 12, left: 56, right: 56 }}>
                     <Pie
-                      data={stats.os}
+                      data={os}
                       dataKey="total"
                       nameKey="name"
                       startAngle={0}
@@ -411,7 +439,7 @@ export default function Summary() {
                       innerRadius="58%"
                       outerRadius="84%"
                       paddingAngle={DONUT_PADDING_ANGLE}
-                      label={<OperatingSystemLabel entries={stats.os} />}
+                      label={<OperatingSystemLabel entries={os} />}
                       labelLine={false}
                       stroke="none"
                     />
@@ -419,7 +447,7 @@ export default function Summary() {
                   </PieChart>
                 </ResponsiveContainer>
               </div>
-              <TrafficBreakdownTable entries={stats.os} groupLabel="System" />
+              <TrafficBreakdownTable entries={os} groupLabel="System" />
             </div>
           ) : <p className="py-8 text-center font-mono text-xs text-zinc-400">No classified visits in this time range.</p>}
         </section>
@@ -432,11 +460,11 @@ export default function Summary() {
             </h3>
             <span className="shrink-0 rounded border border-zinc-700/50 px-2 py-0.5 font-mono text-[10px] text-zinc-400">{timeRangeLabel}</span>
           </div>
-          {stats.geo.length > 0 ? (
+          {geo.length > 0 ? (
             <div className="space-y-4">
               <div className="h-56 min-w-0 sm:h-72">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={stats.geo} margin={{ top: 8, right: 8 }} barCategoryGap="27%" maxBarSize={36}>
+                  <BarChart data={geo} margin={{ top: 8, right: 8 }} barCategoryGap="27%" maxBarSize={36}>
                     <CartesianGrid strokeDasharray="3 3" stroke="#27272a" vertical={false} />
                     <XAxis
                       dataKey="name"
@@ -457,10 +485,16 @@ export default function Summary() {
                     <Tooltip cursor={{ fill: "#27272a", opacity: 0.4 }} content={<TrafficBreakdownTooltip />} />
                     <Bar dataKey="regular" name="Regular Visits" stackId="traffic" fill={COLORS.emerald} />
                     <Bar dataKey="bot" name="Detected Bots" stackId="traffic" fill={COLORS.amber} />
+                    <Bar
+                      dataKey="hosting"
+                      name="Hosting Network"
+                      fill={COLORS.hosting}
+                      minPointSize={(value) => value > 0 ? 4 : 0}
+                    />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <TrafficBreakdownTable entries={stats.geo} groupLabel="Country" />
+              <TrafficBreakdownTable entries={geo} groupLabel="Country" />
             </div>
           ) : <p className="py-8 text-center font-mono text-xs text-zinc-400">No classified visits in this time range.</p>}
         </section>
@@ -472,10 +506,10 @@ export default function Summary() {
             </h3>
             <span className="shrink-0 rounded border border-zinc-700/50 px-2 py-0.5 font-mono text-[10px] text-zinc-400">{timeRangeLabel}</span>
           </div>
-          {stats.source.length > 0 ? (
+          {source.length > 0 ? (
             <>
               <ul className="space-y-3 font-mono text-xs" aria-label="Visit count by source">
-                {stats.source.map(({ name, value, kind }) => (
+                {source.map(({ name, value, kind }) => (
                   <li key={kind ?? `source:${name}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto]">
                     <span className="break-words text-zinc-300">{name}</span>
                     <span className="col-span-2 row-start-2 h-1.5 min-w-0 overflow-hidden rounded-full bg-zinc-800 sm:col-span-1 sm:col-start-2 sm:row-start-1" aria-hidden="true">
@@ -485,7 +519,7 @@ export default function Summary() {
                   </li>
                 ))}
               </ul>
-              {stats.source.some(({ kind }) => kind === "unknown") && (
+              {source.some(({ kind }) => kind === "unknown") && (
                 <p className="mt-4 text-xs text-zinc-400">Source Unknown includes direct visits and visits where the referring app or site was hidden.</p>
               )}
             </>
@@ -497,7 +531,7 @@ export default function Summary() {
 }
 
 // Enhanced Card Component
-function OperatingSystemLabel({ entries, name, fill, cx, cy, outerRadius }) {
+function OperatingSystemLabel({ entries, name, fill, cx, cy, outerRadius, payload }) {
   const position = getDonutLabelPositions(entries, cx, cy, outerRadius).get(name);
   if (!position) return null;
   const { startX, startY, elbowX, x, y, textAnchor } = position;
@@ -506,6 +540,9 @@ function OperatingSystemLabel({ entries, name, fill, cx, cy, outerRadius }) {
   return (
     <g aria-hidden="true" pointerEvents="none">
       <polyline points={`${startX},${startY} ${elbowX},${y} ${x},${y}`} fill="none" stroke={fill} />
+      {payload?.hosting > 0 && (
+        <circle cx={elbowX} cy={y} r={3} fill={COLORS.hosting} stroke="#18181b" strokeWidth={1} />
+      )}
       <text
         x={x + (textAnchor === "start" ? 3 : -3)}
         y={y}
@@ -528,6 +565,7 @@ function TrafficBreakdownTooltip({ active, payload }) {
       <p className="mb-1 font-bold">{entry.name}</p>
       <p className="text-emerald-400">{entry.regular.toLocaleString()} Regular Visits</p>
       <p className="text-amber-400">{entry.bot.toLocaleString()} Detected Bots</p>
+      <p className="text-violet-300">{formatHostingCount(entry, entry.total)} Hosting Network</p>
     </div>
   );
 }
@@ -537,24 +575,30 @@ function TrafficBreakdownTable({ entries, groupLabel }) {
     <table className="w-full table-fixed border-collapse text-left font-mono text-xs">
       <caption className="pb-2 text-left text-[11px] text-zinc-400">
         <span className="text-emerald-400">R = Regular Visits</span>
-        <span className="ml-3 text-amber-400">B = Detected Bots</span>
+        <span className="ml-3 inline-block text-amber-400">B = Detected Bots</span>
+        <span className="ml-3 inline-block text-violet-300">
+          <span className="mr-1 inline-block size-1.5 rounded-full bg-violet-400" aria-hidden="true" />
+          H = Hosting Network
+        </span>
       </caption>
       <thead className="border-b border-zinc-700 text-zinc-400">
         <tr>
           <th scope="col" className="pb-2 font-medium">{groupLabel}</th>
-          <th scope="col" aria-label="Regular Visits" className="w-16 pb-2 text-right font-medium text-emerald-400">R</th>
-          <th scope="col" aria-label="Detected Bots" className="w-16 pb-2 text-right font-medium text-amber-400">B</th>
+          <th scope="col" aria-label="Regular Visits" className="w-10 pb-2 text-right font-medium text-emerald-400 sm:w-16">R</th>
+          <th scope="col" aria-label="Detected Bots" className="w-10 pb-2 text-right font-medium text-amber-400 sm:w-16">B</th>
+          <th scope="col" aria-label="Hosting Network" className="w-10 pb-2 text-right font-medium text-violet-300 sm:w-16">H</th>
         </tr>
       </thead>
       <tbody className="divide-y divide-zinc-800 text-zinc-200">
-        {entries.map(({ name, regular, bot, fill }) => (
-          <tr key={name}>
+        {entries.map((entry) => (
+          <tr key={entry.name}>
             <th scope="row" className="break-words py-2 pr-2 font-medium">
-              {fill && <span className="mr-2 inline-block size-2 rounded-sm" style={{ backgroundColor: fill }} aria-hidden="true" />}
-              {name}
+              {entry.fill && <span className="mr-2 inline-block size-2 rounded-sm" style={{ backgroundColor: entry.fill }} aria-hidden="true" />}
+              {entry.name}
             </th>
-            <td className="py-2 text-right tabular-nums">{regular.toLocaleString()}</td>
-            <td className="py-2 text-right tabular-nums">{bot.toLocaleString()}</td>
+            <td className="py-2 text-right tabular-nums">{entry.regular.toLocaleString()}</td>
+            <td className="py-2 text-right tabular-nums">{entry.bot.toLocaleString()}</td>
+            <td className="py-2 text-right tabular-nums text-violet-300">{formatHostingCount(entry, entry.total)}</td>
           </tr>
         ))}
       </tbody>

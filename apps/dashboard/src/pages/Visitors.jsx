@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { collection, query, orderBy, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
 import { tsToDate, formatTimestamp } from "../utils/timestamp";
@@ -6,6 +6,9 @@ import { getVisitRangeStart, useVisitTimeRange } from "../utils/visitTimeRanges"
 import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
 import { classifyVisit, countVisitTraffic, getVisitTrafficReason, VISIT_TRAFFIC } from "../utils/visitTraffic";
 import { getVisitSource } from "../utils/visitSources";
+import useVisitNetworks from "../hooks/useVisitNetworks";
+import { getVisitNetwork, NETWORK_BADGES } from "../utils/visitNetworks";
+import { countVisitNetworks, formatHostingCount, HOSTING_NETWORK_NOTE } from "../utils/visitNetworkCounts";
 
 const trafficFilters = [
   ["all", "All Visits"],
@@ -17,6 +20,17 @@ const trafficBadge = {
   bot: "border-amber-500/30 text-amber-400",
   unknown: "border-zinc-700 text-zinc-400",
 };
+
+function VisitNetworkBadge({ type }) {
+  const badge = NETWORK_BADGES[type];
+  if (!badge) return null;
+  return (
+    <span title={type === "hosting" ? HOSTING_NETWORK_NOTE : undefined}
+      className={`border px-1.5 py-0.5 text-[9px] font-mono uppercase ${badge.color}`}>
+      {badge.label}
+    </span>
+  );
+}
 
 export default function Visitors() {
   const [visits, setVisits] = useState([]);
@@ -53,13 +67,16 @@ export default function Visitors() {
     );
     return () => unsub();
   }, []);
-  const startTime = getVisitRangeStart(timeRange);
-  const visitsInRange = startTime
-    ? visits.filter((visit) => {
+  const visitsInRange = useMemo(() => {
+    const startTime = getVisitRangeStart(timeRange);
+    if (!startTime) return visits;
+    return visits.filter((visit) => {
       const date = tsToDate(visit.timestamp, null);
       return date && date >= startTime;
-    })
-    : visits;
+    });
+  }, [visits, timeRange]);
+  const networks = useVisitNetworks(visitsInRange);
+  const networkCounts = countVisitNetworks(visitsInRange, (visit) => getVisitNetwork(visit, networks));
   const counts = { all: visitsInRange.length, ...countVisitTraffic(visitsInRange) };
   const visibleVisits = trafficFilter === "all"
     ? visitsInRange
@@ -85,7 +102,7 @@ export default function Visitors() {
         </div>
       </div>
 
-      <div role="group" aria-label="Recent visitors traffic type" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div role="group" aria-label="Recent visitors counts and traffic filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">
         {trafficFilters.map(([value, label]) => (
           <button
             key={value}
@@ -102,6 +119,13 @@ export default function Visitors() {
             <span className="font-bold tabular-nums">{streamState === "loading" ? "—" : counts[value]}</span>
           </button>
         ))}
+        <div title={HOSTING_NETWORK_NOTE}
+          className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border border-zinc-800 bg-zinc-900 px-3 py-2 text-[11px] font-mono text-zinc-300">
+          <span>Hosting Network</span>
+          <span className="font-bold tabular-nums">
+            {streamState === "loading" ? "—" : formatHostingCount(networkCounts, visitsInRange.length)}
+          </span>
+        </div>
       </div>
 
       {/* Visitor Cards */}
@@ -132,11 +156,14 @@ export default function Visitors() {
               </div>
 
               {/* IP Address */}
-              <div>
+              <div className="min-w-0">
                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">IP Address</p>
-                <div className="flex items-center gap-1">
-                  <div className="w-1 h-1 bg-emerald-500 rounded-full animate-pulse shrink-0"></div>
-                  <span className="min-w-0 break-all text-emerald-400 text-[11px] font-mono font-semibold">{v.ip}</span>
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                  <div className="flex min-w-0 items-center gap-1">
+                    <div className="w-1 h-1 bg-emerald-500 rounded-full animate-pulse shrink-0"></div>
+                    <span className="min-w-0 break-all text-emerald-400 text-[11px] font-mono font-semibold">{v.ip}</span>
+                  </div>
+                  <VisitNetworkBadge type={getVisitNetwork(v, networks)} />
                 </div>
               </div>
             </div>

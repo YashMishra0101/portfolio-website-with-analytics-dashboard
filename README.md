@@ -52,12 +52,14 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 - **Real-Time Traffic Overview.** Shows a **Live / Offline** status badge and lets you view data from the last 24 hours up to 1 year, or all time. Displays total views, a traffic trend chart, desktop vs. mobile counts, top country, and individual **Windows**, **MacOS**, **Android**, and **iOS** cards for regular visitors.
 - **Smart Bot Detection.** Labels visits as **Regular Visits**, **Detected Bots**, or **Unclassified** without blocking anyone. It combines browser automation checks, known bot and security-scanner names, invalid screen sizes, and cloud/scanner network checks while avoiding normal home networks and common consumer VPNs.
-- **OS & Location Charts.** Shows an **Operating Systems** donut chart and a **Top Locations** bar chart, each paired with a simple table comparing **Regular Visits** and **Detected Bots** side by side.
+- **Network Counts.** Total Views shows **Hosting Network** visits from IPs associated with server providers and **VPN / Proxy** visits from IPs flagged as relays. Both counts follow the selected date range. A visit can have a network label and still count as regular traffic or a bot. When both network labels apply, **VPN / Proxy** takes priority.
+- **OS & Location Charts.** The **Operating Systems** donut uses violet markers for systems with hosting visits. **Top Locations** shows those visits in a separate violet bar. Both charts include a table with **Regular Visits**, **Detected Bots**, and **Hosting Network** counts.
 - **Visit Sources.** Groups visitors by where they came from (such as LinkedIn, X, GitHub, Google, and WhatsApp) using links, referrers, and campaign tags. Local testing visits are excluded from the chart, and unknown sources appear as **Source Unknown**.
 
 #### B. Recent Visitors
 
 - **Live Visit Feed.** Shows the live connection status and each visit's date/time, IP address, approximate city and country, operating system, traffic source, visitor ID, and traffic badge. Hover over any bot badge to see why it was flagged.
+- **Network Badges.** Recent Visitors shows **VPN / Proxy** or **Hosting Network** beside flagged IPs and a Hosting Network count for its own date range. Lookups run in the background, and the dashboard can recognize known hosting providers from saved visit data when a lookup is unavailable. A dash means the available lookups could not confirm the count.
 - **Quick Filters with Counts.** Filter by date range and traffic type, with live counts shown directly on each button (**All Visits**, **Regular Visits**, **Detected Bot**, **Unclassified**). Both **Recent Visitors** and **Analytics** remember their own selected time range in the current tab.
 
 #### C. Content Management
@@ -117,6 +119,7 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 - **Admin Account.** Provision the email/password account in the Firebase Console and configure its UID in the dashboard environment and Firestore rules.
 - **Server-Verified Two-Step Login.** After email/password sign-in, the dashboard sends your Firebase token and security key to `apps/dashboard/api/verify-mfa.js`. The server checks that the request comes from the same site, limits repeated failed attempts (5 tries per 15 minutes with a short delay), verifies the key safely, logs failed attempts, and issues the custom login token required by the database rules. Incomplete logins are signed out automatically.
+- **Network Lookups.** The dashboard sends lookup requests through its admin-only `/api/visit-networks` endpoint. Only public visitor IP addresses are sent to the lookup provider. The public portfolio does not make these requests.
 - **Browser Security & Search Privacy.** Both apps include modern security headers via `vercel.json` (content rules, clickjacking protection, HTTPS enforcement, and strict referrer/permission defaults). The dashboard also tells search engines not to index or archive it (`noindex, nofollow, noarchive`).
 - **Environment Variables.** `VITE_FIREBASE_*` values are public browser configuration. Keep the dashboard's server-side settings and credentials in the deployment environment or an uncommitted local `.env` file, without the `VITE_` prefix.
 - **Database Rules.** Admin reads and writes require the configured UID and `sign_in_provider == 'custom'`. Public clients can read the published portfolio configuration and submit schema-validated visit events. Admin audit logs are append-only. [Firestore rules](firestore.rules)
@@ -171,6 +174,8 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY----
 ```
 4. **If upgrading from the old setup:** Once the new Vercel deployment and rules are live and verified, manually **delete the `adminSecurityKey` collection** from Firestore.
 
+**Optional network lookup key.** Set `PROXYCHECK_API_KEY` in the dashboard's Vercel environment or local `apps/dashboard/.env` to raise the free daily limit from 100 to 1,000 IP checks. Keep the key server-side, without a `VITE_` prefix. [ProxyCheck API docs](https://proxycheck.io/api/)
+
 ### 5. Configure Firestore Database Rules
 1. In the Firebase console, go to **Build > Firestore Database**.
 2. Click on the **Rules** tab.
@@ -202,7 +207,7 @@ Run this from the repository root to start both Vite apps. Use the URLs printed 
 pnpm run dev
 ```
 
-`pnpm run dev` starts both Vite apps and includes a dev-only middleware in `apps/dashboard/vite.config.js` that serves `/api/verify-mfa` locally when your server-side variables are present in `apps/dashboard/.env`. You can also run `vercel dev` from `apps/dashboard` or test on your Vercel deployment. [Vercel local development](https://vercel.com/docs/cli/dev)
+`pnpm run dev` starts both Vite apps. The dashboard serves `/api/verify-mfa` and `/api/visit-networks` locally using the server-side variables in `apps/dashboard/.env`. You can also run `vercel dev` from `apps/dashboard` or test on your Vercel deployment. [Vercel local development](https://vercel.com/docs/cli/dev)
 
 ### Build Both Apps
 
