@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   BrowserRouter as Router,
   Routes,
@@ -78,15 +78,39 @@ const AuthLoadingScreen = () => (
   </div>
 );
 
-// ─── Admin-only Protected Route Guard ─────────────────────────────────────────
-// Relies solely on Firebase auth state + securityKeyVerified flag.
-// No time-based expiry — users stay logged in until manual logout or
-// Firebase invalidates the token (e.g. password change, account deletion).
+function AuthRetryScreen({ retry }) {
+  const [retrying, setRetrying] = useState(false);
+
+  async function handleRetry() {
+    setRetrying(true);
+    try {
+      await retry();
+    } finally {
+      setRetrying(false);
+    }
+  }
+
+  return (
+    <main className="grid min-h-screen place-items-center bg-zinc-950 p-4">
+      <div className="tactical-card w-full max-w-sm space-y-4 p-6 text-zinc-100">
+        <h1 className="tactical-header text-sm">Session check unavailable</h1>
+        <p role="status" className="text-xs text-zinc-400">
+          {retrying ? "Checking your session…" : "The dashboard is locked until Firebase can verify your session."}
+        </p>
+        <button type="button" onClick={handleRetry} disabled={retrying}
+          className="border border-emerald-700 bg-emerald-950 px-3 py-2 text-xs font-semibold text-emerald-300 hover:border-emerald-400 disabled:opacity-50">
+          {retrying ? "Checking…" : "Retry session check"}
+        </button>
+      </div>
+    </main>
+  );
+}
+
 const ProtectedRoute = ({ children }) => {
-  const { user, isMfaVerified, loading } = useAuth();
+  const { user, status, isMfaVerified } = useAuth();
 
   useEffect(() => {
-    if (!loading && user && !isMfaVerified) {
+    if (user && auth.currentUser === user && (status === "unverified" || status === "invalid")) {
       signOut(auth)
         .then(() => {
           try {
@@ -99,15 +123,10 @@ const ProtectedRoute = ({ children }) => {
         })
         .catch(console.error);
     }
-  }, [loading, user, isMfaVerified]);
+  }, [status, user]);
 
-  // Loading is handled globally by AppRoutes — this is a safety fallback only
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-zinc-950 flex items-center justify-center text-emerald-500 font-mono text-xs tracking-widest">
-        LOADING DASHBOARD...
-      </div>
-    );
+  if (status === "checking") {
+    return <AuthLoadingScreen />;
   }
 
   // No Firebase session or password-only session without server-verified MFA
@@ -118,17 +137,15 @@ const ProtectedRoute = ({ children }) => {
   return children;
 };
 
-// ─── App Routes (inside AuthProvider) ─────────────────────────────────────────
-// Separated from App so we can call useAuth() inside the AuthProvider tree.
-// The global loading gate here ensures NOTHING renders — not login, not
-// dashboard — until Firebase has resolved the auth state.
 function AppRoutes() {
-  const { loading } = useAuth();
+  const { status, refreshAuthState } = useAuth();
 
-  // Block ALL route rendering during the auth resolution window.
-  // This is the key fix for the login page flash UX issue.
-  if (loading) {
+  if (status === "restoring") {
     return <AuthLoadingScreen />;
+  }
+
+  if (status === "unavailable") {
+    return <AuthRetryScreen retry={refreshAuthState} />;
   }
 
   return (

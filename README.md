@@ -1,6 +1,6 @@
 <div align="center">
 
-# Portfolio-Website-With-Analytics-Dashboard
+# Developer Portfolio with a Real-Time Visitor Analytics & Content Management Dashboard
 **A professional, dual-application system combining a high-speed public portfolio with a secure, real-time analytics and content management dashboard.**
 
 [![React](https://img.shields.io/badge/React-Framework-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
@@ -8,7 +8,7 @@
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%2B%20Auth-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
 [![PNPM](https://img.shields.io/badge/PNPM-Workspaces-F69220?style=for-the-badge&logo=pnpm&logoColor=white)](https://pnpm.io)
 [![License](https://img.shields.io/badge/License-MIT--Style_with_Attribution-green?style=for-the-badge)](LICENSE)
-[![Repository: Open Source](https://img.shields.io/badge/Repository-Open%20Source-111827?style=for-the-badge)](https://github.com/YashMishra0101/portfolio-website-with-analytics-dashboard)
+[![Repository: Open Source](https://img.shields.io/badge/Repository-Open%20Source-111827?style=for-the-badge)](https://github.com/YashMishra0101/portfolio-modern-analytics-dashboard)
 <br/>
 [![Free of Cost: 100%](https://img.shields.io/badge/Free%20of%20Cost-100%25-4c1?style=for-the-badge)](LICENSE)
 [![Dashboard PWA: Enabled](https://img.shields.io/badge/PWA-Enabled-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](apps/dashboard/vite.config.js)
@@ -60,55 +60,59 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 - **Traffic Categories and Counts**
   - Each visit is counted once, in the first matching category below.
+  - **Localhost** counts local development visits in their own category, including older visits recorded with a local source.
   - **Detected Bots** takes priority when the dashboard finds a signal such as browser automation, a known scanner, or invalid screen dimensions.
   - **VPN / Proxy** covers visits from an IP flagged as a VPN or proxy.
   - **Hosting Network** covers visits from an IP associated with a server provider.
   - **Regular Visits** covers visits with recognizable browser signals after the categories above are checked.
   - **Unclassified** covers visits with insufficient browser signals and no match above.
-  - All five counts follow the selected date range.
+  - All six counts follow the selected date range.
   - Background lookups can move a visit between categories while **Total Views** stays the same.
 
 - **Regular Visit Breakdown**
   - **Desktop & Laptop** counts regular visits from desktops and laptops.
   - **Mobile** counts regular visits from mobile devices.
+  - **Other / Unknown** appears when regular visits lack a recognized desktop or mobile operating system.
   - **Top Country** shows the country with the most regular visits.
 
 - **Operating Systems**
   - The donut appears below the traffic overview and shows visits by operating system, with markers for hosting and VPN traffic.
-  - The table lists the counts for each of the five traffic categories by operating system.
+  - The table lists all six traffic categories by operating system, including Localhost.
   - The compact row shows visit totals for **Windows**, **macOS**, **Android**, **iOS**, **Linux**, and **Unknown** across all traffic categories.
 
 - **Visitor Trend**
-  - The chart shows how many visits were recorded per day across all five traffic categories.
+  - The chart shows how many visits were recorded per day across all six traffic categories, using the dashboard browser's time zone.
   - It displays up to the 30 most recent days with recorded visits in the selected date range.
 
 - **Top Locations**
   - The chart shows up to eight countries ranked by total visits in the selected date range.
-  - Each country has a stacked bar and a table row showing the counts for all five traffic categories.
+  - Each country has a stacked bar and a table row showing the counts for all six traffic categories. Localhost has its own location row when present.
 
 - **Regular Visit Sources**
   - Groups regular visits by referring site, app, or campaign tag, including sources such as LinkedIn, X, GitHub, Google, and WhatsApp.
-  - Local testing is excluded. Missing or unrecognized sources appear as **Source Unknown**.
+  - **Localhost** appears separately for comparison when present. Missing or unrecognized sources appear as **Source Unknown**.
 
 #### B. Recent Visitors
 
 - **Live Visit Feed.** Shows the live connection status and each visit's date/time, IP address, approximate city and country, operating system, traffic source, visitor ID, and traffic badge. Hover over any bot badge to see why it was flagged.
 - **Network Badges.** Recent Visitors shows one category per row, with **VPN / Proxy** or **Hosting Network** displayed next to the IP for those categories. Lookups run in the background, and the dashboard can recognize known hosting providers from saved visit data when a lookup is unavailable.
-- **Quick Filters with Counts.** Filter by date range or any of the five traffic categories. **All Visits** counts every visit in the selected date range. **Recent Visitors** and **Analytics** remember their date ranges independently.
+- **Quick Filters with Counts.** Filter by date range or any of the six traffic categories. **All Visits** counts every visit in the selected date range. **Recent Visitors** and **Analytics** remember their date ranges independently.
 
 #### C. Content Management
 
 - **Live Portfolio Editor.** Update your profile photo (paste a direct image link with live preview — no file upload needed), name, role, bio, highlighted keywords, availability status, footer tagline, resume link and toggle, social links, GitHub settings, headings/button labels, and show/hide toggles for each section (**Tech Stack**, **Experience**, **GitHub Stats**, **Projects**, **Connect**).
 - **Easy List Editing.** Add, edit, delete, and reorder **Experience** (with job/internship/freelance and remote/office/hybrid options), **Projects** (with status badges, description, link, and tech tags), and **Open Source Contributions**.
+- **Project Images.** Paste a public HTTPS image URL into **Project Image URL** in the Project Registry.
 - **Safe Publishing.** Tracks unsaved changes, checks links and email addresses before saving, shows clear success/error alerts, and updates the live portfolio right after you click **Save Configuration**.
 
 #### D. Visitor Management
 
-- **Flexible Filtering.** Filter saved visits by preset dates, custom start/end dates, country, OS, traffic source, or IP address, with an active filter count, total/filtered counts, and a one-click reset.
-- **Single & Bulk Delete.** Remove unwanted visit records, such as detected bot traffic or test visits. Delete one record or select several to remove together. The dashboard asks for confirmation before deleting them.
+- **Flexible Filtering.** Filter saved visits by preset range, specific date, calendar month, calendar year, or custom start/end dates. Combine those with country, OS, source (including Localhost), or IP filters. Calendar filters use the dashboard browser's time zone.
+- **Single & Bulk Delete.** Select a visit to show the bulk actions. **Select all matching** selects the current filtered results, and **Unselect all** clears the selection. Confirm to start a 10-second countdown. Cancel before it finishes to keep the selected visits. Visits arriving after selection are outside the deletion request.
 
 #### E. Session History
 
+- **Privacy controls.** Session History hides email addresses, IP addresses, and locations by default. Use **Privacy** to reveal each field independently or **Hide all** to mask them again.
 - **Sign-In Logs & Active Devices.** Tracks successful sign-ins, sign-outs, and failed security-key attempts (**KEY FAILED**), and estimates how many devices are currently signed in.
 - **Device & Location Details.** Displays OS, browser, device model, whether the session used a normal **Browser**, **Installed App**, or **Minimal UI**, and Google Maps links for approximate IP-based locations.
 
@@ -166,8 +170,8 @@ You’ll need Node.js, pnpm, a Firebase project with Firestore, and a Vercel env
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/YashMishra0101/Portfolio-Website-With-Analytics-Dashboard.git
-cd Portfolio-Website-With-Analytics-Dashboard
+git clone https://github.com/YashMishra0101/portfolio-modern-analytics-dashboard.git
+cd portfolio-modern-analytics-dashboard
 ```
 
 ### 2. Configure Environment Variables
@@ -275,7 +279,7 @@ This project was built primarily for personal use. However, if you find bugs or 
 
 ## 📜 License
 
-- **Attribution.** If you use, modify, or distribute this software, credit Yash RK Mishra and link to the [original GitHub repository](https://github.com/YashMishra0101/Portfolio-Website-With-Analytics-Dashboard) in your README, documentation, About page, or credits, as required by the [license](LICENSE).
+- **Attribution.** If you use, modify, or distribute this software, credit Yash RK Mishra and link to the [original GitHub repository](https://github.com/YashMishra0101/portfolio-modern-analytics-dashboard) in your README, documentation, About page, or credits, as required by the [license](LICENSE).
 
 **Forking for your own portfolio.** Use your own Firebase project and replace the original author's personal information, including bundled defaults and personal media, before deploying. Use **Content Management** to publish your own profile, projects, links, and GitHub settings.
 

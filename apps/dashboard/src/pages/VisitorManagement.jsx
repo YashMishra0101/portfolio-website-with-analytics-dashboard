@@ -1,20 +1,14 @@
 import { useState, useEffect, useMemo } from "react";
-import {
-    collection,
-    query,
-    orderBy,
-    onSnapshot,
-    deleteDoc,
-    doc,
-    writeBatch,
-} from "firebase/firestore";
-import { db } from "../firebase";
+import { collection, query, orderBy, onSnapshot, doc, writeBatch } from "firebase/firestore";
+import { db, auth } from "../firebase";
 import { tsToDate, formatTimestamp } from "../utils/timestamp";
+import { getVisitLocation, getVisitSource, isLocalhostVisit } from "../utils/visitSources";
+import { createVisitorDateMatcher, VISITOR_MONTHS } from "../utils/visitorDateFilters";
+import VisitDeleteDialog from "../components/VisitDeleteDialog";
 import {
     Trash2,
     AlertTriangle,
     CheckCircle,
-    RefreshCw,
     Shield,
     Filter,
     Calendar,
@@ -25,155 +19,134 @@ import {
     RotateCcw,
 } from "lucide-react";
 
+const DEFAULT_FILTERS = {
+    dateRange: "all",
+    startDate: "",
+    endDate: "",
+    exactDate: "",
+    year: "",
+    calendarMonth: "",
+    country: "all",
+    os: "all",
+    source: "all",
+    ip: "",
+};
+
+const filterControlClass = "w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none";
+const DELETE_BATCH_SIZE = 400;
+
 export default function VisitorManagement() {
     const [visits, setVisits] = useState([]);
-    const [selectedVisitors, setSelectedVisitors] = useState([]);
-    const [isDeleting, setIsDeleting] = useState(false);
+    const [selectedVisitors, setSelectedVisitors] = useState(new Set());
     const [deleteResult, setDeleteResult] = useState(null);
-    const [confirmDelete, setConfirmDelete] = useState(null);
-    const [bulkConfirm, setBulkConfirm] = useState(false);
+    const [deleteRequest, setDeleteRequest] = useState(null);
     const [showFilters, setShowFilters] = useState(false);
-
-    const [filters, setFilters] = useState({
-        dateRange: "all",
-        startDate: "",
-        endDate: "",
-        country: "all",
-        os: "all",
-        source: "all",
-        ip: "",
-    });
+    const [streamError, setStreamError] = useState(false);
+    const [filters, setFilters] = useState(DEFAULT_FILTERS);
 
     useEffect(() => {
         const q = query(collection(db, "visits"), orderBy("timestamp", "desc"));
-        const unsub = onSnapshot(
-            q,
-            (snapshot) => {
-                const data = snapshot.docs.map((doc) => ({ ...doc.data(), id: doc.id }));
-                data.sort((a, b) => {
-                    const timeA = tsToDate(a.timestamp, new Date(0)).getTime();
-                    const timeB = tsToDate(b.timestamp, new Date(0)).getTime();
-                    return timeB - timeA;
-                });
-                setVisits(data);
-            },
-            (error) => {
-                console.error("Error fetching visitors:", error);
-            }
-        );
-        return () => unsub();
+        return onSnapshot(q, (snapshot) => {
+            const records = snapshot.docs.map((record) => {
+                const visit = record.data();
+                return {
+                    ...visit,
+                    id: record.id,
+                    date: tsToDate(visit.timestamp, null),
+                    source: getVisitSource(visit),
+                    localhost: isLocalhostVisit(visit),
+                };
+            });
+            setVisits(records);
+            setStreamError(false);
+        }, (error) => {
+            console.error("Error fetching visitors:", error);
+            setStreamError(true);
+        });
     }, []);
 
     const filterOptions = useMemo(() => {
-        const countries = [...new Set(visits.map((v) => v.country).filter(Boolean))].sort();
+        const countries = [...new Set(visits.filter((v) => !v.localhost).map((v) => v.country).filter(Boolean))].sort();
         const osList = [...new Set(visits.map((v) => v.os).filter(Boolean))].sort();
-        const sources = [...new Set(visits.map((v) => v.referrer || "Direct").filter(Boolean))].sort();
-        return { countries, osList, sources };
+        const sources = [...new Set(visits.map((v) => v.source))].sort();
+        const years = [...new Set(visits.map((v) => v.date?.getFullYear()).filter(Number.isFinite))].sort((a, b) => b - a);
+        return { countries, osList, sources, years };
     }, [visits]);
 
     const filteredVisits = useMemo(() => {
-        return visits.filter((v) => {
-            if (filters.dateRange !== "all") {
-                const visitDate = tsToDate(v.timestamp, null);
-                if (!visitDate) return true; // can't filter, include
-                const now = new Date();
-                if (filters.dateRange === "today") {
-                    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-                    if (visitDate < todayStart) return false;
-                } else if (filters.dateRange === "week") {
-                    const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-                    if (visitDate < weekAgo) return false;
-                } else if (filters.dateRange === "month") {
-                    const monthAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-                    if (visitDate < monthAgo) return false;
-                } else if (filters.dateRange === "custom") {
-                    if (filters.startDate) {
-                        const start = new Date(filters.startDate);
-                        if (visitDate < start) return false;
-                    }
-                    if (filters.endDate) {
-                        const end = new Date(filters.endDate);
-                        end.setHours(23, 59, 59, 999);
-                        if (visitDate > end) return false;
-                    }
-                }
-            }
-            if (filters.country !== "all" && v.country !== filters.country) return false;
-            if (filters.os !== "all" && v.os !== filters.os) return false;
-            if (filters.source !== "all") {
-                const visitorSource = v.referrer || "Direct";
-                if (visitorSource !== filters.source) return false;
-            }
-            if (filters.ip && !v.ip?.toLowerCase().includes(filters.ip.toLowerCase())) return false;
-            return true;
-        });
+        const matchesDate = createVisitorDateMatcher(filters);
+        const ipSearch = filters.ip.trim().toLowerCase();
+        return visits.filter((v) =>
+            matchesDate(v.date) &&
+            (filters.country === "all" || (!v.localhost && v.country === filters.country)) &&
+            (filters.os === "all" || v.os === filters.os) &&
+            (filters.source === "all" || v.source === filters.source) &&
+            (!ipSearch || v.ip?.toLowerCase().includes(ipSearch))
+        );
     }, [visits, filters]);
 
-    const resetFilters = () => {
-        setFilters({ dateRange: "all", startDate: "", endDate: "", country: "all", os: "all", source: "all", ip: "" });
-    };
+    const filteredSelection = filteredVisits.filter((visit) => selectedVisitors.has(visit.id));
+    const allFilteredSelected = filteredVisits.length > 0 && filteredSelection.length === filteredVisits.length;
+    const activeFiltersCount = [filters.dateRange, filters.country, filters.os, filters.source]
+        .filter((value) => value !== "all").length + Number(Boolean(filters.ip.trim()));
 
-    const activeFiltersCount = useMemo(() => {
-        let count = 0;
-        if (filters.dateRange !== "all") count++;
-        if (filters.country !== "all") count++;
-        if (filters.os !== "all") count++;
-        if (filters.source !== "all") count++;
-        if (filters.ip) count++;
-        return count;
-    }, [filters]);
+    function updateFilter(field, value) {
+        setFilters((previous) => ({ ...previous, [field]: value }));
+        setSelectedVisitors(new Set());
+    }
 
+    function resetFilters() {
+        setFilters(DEFAULT_FILTERS);
+        setSelectedVisitors(new Set());
+    }
 
+    function toggleSelectVisitor(id) {
+        setSelectedVisitors((previous) => {
+            const next = new Set(previous);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    }
 
+    function selectAllFiltered() {
+        setSelectedVisitors(new Set(filteredVisits.map(({ id }) => id)));
+    }
 
-    const handleDeleteSingle = async (visitorId) => {
-        setIsDeleting(true);
+    function requestDelete(ids, visit) {
         setDeleteResult(null);
+        setDeleteRequest({ ids, visit, user: auth.currentUser });
+    }
+
+    async function deleteVisits(ids) {
+        let deletedCount = 0;
         try {
-            await deleteDoc(doc(db, "visits", visitorId));
-            setDeleteResult({ success: true, message: "Visitor deleted successfully" });
-            setConfirmDelete(null);
-            setSelectedVisitors((prev) => prev.filter((id) => id !== visitorId));
-        } catch {
-            setDeleteResult({ success: false, message: "Failed to delete visitor" });
+            for (let index = 0; index < ids.length; index += DELETE_BATCH_SIZE) {
+                if (!deleteRequest.user || auth.currentUser !== deleteRequest.user) {
+                    throw new Error("Dashboard session changed");
+                }
+                const batch = writeBatch(db);
+                for (const id of ids.slice(index, index + DELETE_BATCH_SIZE)) {
+                    batch.delete(doc(db, "visits", id));
+                }
+                await batch.commit();
+                deletedCount += Math.min(DELETE_BATCH_SIZE, ids.length - index);
+            }
+            setDeleteResult({ success: true, message: `Deleted ${deletedCount} visit(s).` });
+        } catch (error) {
+            console.error("Error deleting visits:", error);
+            setDeleteResult({
+                success: false,
+                message: deletedCount
+                    ? `Deleted ${deletedCount} of ${ids.length} visits. Deletion stopped before the next batch completed.`
+                    : "Could not confirm deletion. Check the visitor list before retrying.",
+            });
         } finally {
-            setIsDeleting(false);
-            setTimeout(() => setDeleteResult(null), 3000);
+            const completed = new Set(ids.slice(0, deletedCount));
+            setSelectedVisitors((previous) => new Set([...previous].filter((id) => !completed.has(id))));
+            setDeleteRequest(null);
         }
-    };
-
-    const handleBulkDelete = async () => {
-        if (selectedVisitors.length === 0) return;
-        setIsDeleting(true);
-        setDeleteResult(null);
-        try {
-            const batch = writeBatch(db);
-            selectedVisitors.forEach((visitorId) => batch.delete(doc(db, "visits", visitorId)));
-            await batch.commit();
-            setDeleteResult({ success: true, message: `${selectedVisitors.length} visitor(s) deleted` });
-            setSelectedVisitors([]);
-            setBulkConfirm(false);
-        } catch {
-            setDeleteResult({ success: false, message: "Failed to delete visitors" });
-        } finally {
-            setIsDeleting(false);
-            setTimeout(() => setDeleteResult(null), 3000);
-        }
-    };
-
-    const toggleSelectVisitor = (visitorId) => {
-        setSelectedVisitors((prev) =>
-            prev.includes(visitorId) ? prev.filter((id) => id !== visitorId) : [...prev, visitorId]
-        );
-    };
-
-    const _toggleSelectAll = () => {
-        if (selectedVisitors.length === filteredVisits.length) {
-            setSelectedVisitors([]);
-        } else {
-            setSelectedVisitors(filteredVisits.map((v) => v.id));
-        }
-    };
+    }
 
     return (
         <div className="space-y-2.5">
@@ -224,30 +197,62 @@ export default function VisitorManagement() {
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                         <div>
                             <label className="flex items-center gap-1 text-zinc-500 uppercase tracking-widest mb-1">
-                                <Calendar size={8} /> Date
+                                <Calendar size={8} /> Date range
                             </label>
                             <select
+                                aria-label="Date range"
                                 value={filters.dateRange}
-                                onChange={(e) => setFilters((prev) => ({ ...prev, dateRange: e.target.value }))}
+                                onChange={(e) => updateFilter("dateRange", e.target.value)}
                                 className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none"
                             >
                                 <option value="all">All Time</option>
                                 <option value="today">Today</option>
                                 <option value="week">Last 7 Days</option>
                                 <option value="month">Last 30 Days</option>
-                                <option value="custom">Custom</option>
+                                <option value="exact">Specific Date</option>
+                                <option value="calendar-month">Calendar Month</option>
+                                <option value="calendar-year">Calendar Year</option>
+                                <option value="custom">Custom Range</option>
                             </select>
                         </div>
+                        {filters.dateRange === "exact" && (
+                            <label className="block text-zinc-500 uppercase tracking-widest">
+                                Date
+                                <input type="date" value={filters.exactDate}
+                                    onChange={(event) => updateFilter("exactDate", event.target.value)}
+                                    className={`mt-1 ${filterControlClass}`} />
+                            </label>
+                        )}
+                        {["calendar-month", "calendar-year"].includes(filters.dateRange) && (
+                            <div>
+                                <label htmlFor="visit-filter-year" className="block text-zinc-500 uppercase tracking-widest">Year</label>
+                                <select id="visit-filter-year" value={filters.year} onChange={(event) => updateFilter("year", event.target.value)}
+                                    className={`mt-1 ${filterControlClass}`}>
+                                    <option value="">Choose a year</option>
+                                    {filterOptions.years.map((year) => <option key={year} value={year}>{year}</option>)}
+                                </select>
+                            </div>
+                        )}
+                        {filters.dateRange === "calendar-month" && (
+                            <div>
+                                <label htmlFor="visit-filter-month" className="block text-zinc-500 uppercase tracking-widest">Month</label>
+                                <select id="visit-filter-month" value={filters.calendarMonth} onChange={(event) => updateFilter("calendarMonth", event.target.value)}
+                                    className={`mt-1 ${filterControlClass}`}>
+                                    <option value="">Choose a month</option>
+                                    {VISITOR_MONTHS.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                                </select>
+                            </div>
+                        )}
                         {filters.dateRange === "custom" && (
                             <>
                                 <div>
                                     <label className="text-zinc-500 uppercase tracking-widest mb-1 block">Start</label>
-                                    <input type="date" value={filters.startDate} onChange={(e) => setFilters((prev) => ({ ...prev, startDate: e.target.value }))}
+                                    <input type="date" aria-label="Start date" value={filters.startDate} onChange={(e) => updateFilter("startDate", e.target.value)}
                                         className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none" />
                                 </div>
                                 <div>
                                     <label className="text-zinc-500 uppercase tracking-widest mb-1 block">End</label>
-                                    <input type="date" value={filters.endDate} onChange={(e) => setFilters((prev) => ({ ...prev, endDate: e.target.value }))}
+                                    <input type="date" aria-label="End date" value={filters.endDate} onChange={(e) => updateFilter("endDate", e.target.value)}
                                         className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none" />
                                 </div>
                             </>
@@ -256,7 +261,7 @@ export default function VisitorManagement() {
                             <label className="flex items-center gap-1 text-zinc-500 uppercase tracking-widest mb-1">
                                 <Globe size={8} /> Country
                             </label>
-                            <select value={filters.country} onChange={(e) => setFilters((prev) => ({ ...prev, country: e.target.value }))}
+                            <select aria-label="country" value={filters.country} onChange={(e) => updateFilter("country", e.target.value)}
                                 className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none">
                                 <option value="all">All</option>
                                 {filterOptions.countries.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -266,7 +271,7 @@ export default function VisitorManagement() {
                             <label className="flex items-center gap-1 text-zinc-500 uppercase tracking-widest mb-1">
                                 <Monitor size={8} /> OS
                             </label>
-                            <select value={filters.os} onChange={(e) => setFilters((prev) => ({ ...prev, os: e.target.value }))}
+                            <select aria-label="os" value={filters.os} onChange={(e) => updateFilter("os", e.target.value)}
                                 className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none">
                                 <option value="all">All</option>
                                 {filterOptions.osList.map((o) => <option key={o} value={o}>{o}</option>)}
@@ -276,7 +281,7 @@ export default function VisitorManagement() {
                             <label className="flex items-center gap-1 text-zinc-500 uppercase tracking-widest mb-1">
                                 <Link2 size={8} /> Source
                             </label>
-                            <select value={filters.source} onChange={(e) => setFilters((prev) => ({ ...prev, source: e.target.value }))}
+                            <select aria-label="source" value={filters.source} onChange={(e) => updateFilter("source", e.target.value)}
                                 className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none">
                                 <option value="all">All</option>
                                 {filterOptions.sources.map((s) => <option key={s} value={s}>{s}</option>)}
@@ -284,7 +289,7 @@ export default function VisitorManagement() {
                         </div>
                         <div>
                             <label className="text-zinc-500 uppercase tracking-widest mb-1 block">IP Search</label>
-                            <input type="text" value={filters.ip} onChange={(e) => setFilters((prev) => ({ ...prev, ip: e.target.value }))}
+                            <input type="text" aria-label="IP search" value={filters.ip} onChange={(e) => updateFilter("ip", e.target.value)}
                                 placeholder="192.168..." className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none placeholder:text-zinc-700" />
                         </div>
                     </div>
@@ -298,85 +303,50 @@ export default function VisitorManagement() {
 
             {/* Result Notification */}
             {deleteResult && (
-                <div className={`p-2 border flex items-center gap-2 text-[11px] ${deleteResult.success ? "bg-emerald-900/20 border-emerald-500/30 text-emerald-400" : "bg-red-900/20 border-red-500/30 text-red-400"}`}>
+                <div role="status" className={`p-2 border flex items-center gap-2 text-[11px] ${deleteResult.success ? "bg-emerald-900/20 border-emerald-500/30 text-emerald-400" : "bg-red-900/20 border-red-500/30 text-red-400"}`}>
                     {deleteResult.success ? <CheckCircle size={12} /> : <AlertTriangle size={12} />}
                     <span className="font-mono">{deleteResult.message}</span>
                 </div>
             )}
 
-            {/* Bulk Actions */}
-            {selectedVisitors.length > 0 && (
-                <div className="p-2 bg-zinc-900 border border-zinc-800 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                        <span className="px-1.5 py-0.5 bg-amber-500/20 border border-amber-500/50 text-amber-400 text-[11px] font-bold">{selectedVisitors.length}</span>
-                        <span className="text-zinc-300 text-[11px] font-mono">selected</span>
-                    </div>
-                    <div className="flex gap-1.5">
-                        <button onClick={() => setSelectedVisitors([])} className="px-2 py-1 bg-zinc-800 border border-zinc-700 text-zinc-400 text-[9px] font-bold uppercase">Clear</button>
-                        <button onClick={() => setBulkConfirm(true)} disabled={isDeleting} className="px-2 py-1 bg-red-900/30 border border-red-500/50 text-red-400 text-[9px] font-bold uppercase flex items-center gap-1">
-                            <Trash2 size={10} /> Delete
+            {streamError && (
+                <p role="alert" className="tactical-card p-3 text-xs text-amber-400">The visitor feed is unavailable.</p>
+            )}
+
+            {filteredSelection.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border border-zinc-800 bg-zinc-900 p-2">
+                    <span role="status" className="text-[11px] font-mono text-zinc-400">{filteredSelection.length} selected</span>
+                    <div className="ml-auto flex flex-wrap justify-end gap-2">
+                        {!allFilteredSelected && (
+                            <button type="button" onClick={selectAllFiltered} disabled={streamError}
+                                className="cursor-pointer border border-zinc-700 bg-zinc-800 px-2 py-1 text-[10px] font-bold text-zinc-200 hover:border-zinc-500 disabled:cursor-not-allowed disabled:opacity-40">
+                                Select all matching ({filteredVisits.length})
+                            </button>
+                        )}
+                        <button type="button" onClick={() => setSelectedVisitors(new Set())}
+                            className="cursor-pointer border border-zinc-700 bg-zinc-800 px-2 py-1 text-[10px] font-bold text-zinc-200 hover:border-zinc-500">
+                            Unselect all
+                        </button>
+                        <button type="button" onClick={() => requestDelete(filteredSelection.map(({ id }) => id))}
+                            disabled={streamError}
+                            className="flex cursor-pointer items-center gap-1 border border-red-500/50 bg-red-900/30 px-2 py-1 text-[10px] font-bold text-red-400 disabled:cursor-not-allowed disabled:opacity-40">
+                            <Trash2 size={10} aria-hidden="true" /> Delete selected
                         </button>
                     </div>
                 </div>
             )}
 
-            {/* Bulk Delete Modal */}
-            {bulkConfirm && (
-                <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="bg-zinc-900 border border-red-500/50 p-4 max-w-sm w-full">
-                        <div className="flex items-center gap-2 mb-3">
-                            <AlertTriangle className="text-red-500" size={20} />
-                            <div>
-                                <h3 className="text-sm font-bold text-zinc-100 uppercase">Confirm Delete</h3>
-                                <p className="text-zinc-500 text-[10px] font-mono">Cannot be undone</p>
-                            </div>
-                        </div>
-                        <p className="text-zinc-300 text-[11px] mb-4">Delete <span className="text-red-400 font-bold">{selectedVisitors.length}</span> visitor(s)?</p>
-                        <div className="flex gap-2">
-                            <button onClick={() => setBulkConfirm(false)} className="flex-1 px-3 py-2 bg-zinc-800 border border-zinc-700 text-zinc-300 text-[10px] font-bold uppercase">Cancel</button>
-                            <button onClick={handleBulkDelete} disabled={isDeleting} className="flex-1 px-3 py-2 bg-red-600 border border-red-500 text-white text-[10px] font-bold uppercase flex items-center justify-center gap-1">
-                                {isDeleting ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                                {isDeleting ? "..." : "Delete"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
+            {deleteRequest && (
+                <VisitDeleteDialog ids={deleteRequest.ids} visit={deleteRequest.visit}
+                    onCancel={() => setDeleteRequest(null)} onDelete={deleteVisits} />
             )}
-
-            {/* Single Delete Modal */}
-            {confirmDelete && (
-                <div className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="bg-zinc-900 border border-red-500/50 p-4 max-w-sm w-full">
-                        <div className="flex items-center gap-2 mb-3">
-                            <AlertTriangle className="text-red-500" size={20} />
-                            <div>
-                                <h3 className="text-sm font-bold text-zinc-100 uppercase">Confirm Delete</h3>
-                                <p className="text-zinc-500 text-[10px] font-mono">Cannot be undone</p>
-                            </div>
-                        </div>
-                        <div className="bg-zinc-950 border border-zinc-800 p-2 mb-3 text-[11px]">
-                            <p className="text-zinc-300 font-mono">IP: {confirmDelete.ip}</p>
-                            <p className="text-zinc-400">{confirmDelete.city}, {confirmDelete.country}</p>
-                        </div>
-                        <div className="flex gap-2">
-                            <button onClick={() => setConfirmDelete(null)} className="flex-1 px-3 py-2 bg-zinc-800 border border-zinc-700 text-zinc-300 text-[10px] font-bold uppercase">Cancel</button>
-                            <button onClick={() => handleDeleteSingle(confirmDelete.id)} disabled={isDeleting} className="flex-1 px-3 py-2 bg-red-600 border border-red-500 text-white text-[10px] font-bold uppercase flex items-center justify-center gap-1">
-                                {isDeleting ? <RefreshCw size={12} className="animate-spin" /> : <Trash2 size={12} />}
-                                {isDeleting ? "..." : "Delete"}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-
 
             {/* Visitor Cards */}
             <div className="space-y-2">
                 {filteredVisits.map((v) => (
                     <div
                         key={v.id}
-                        className={`tactical-card px-3 py-2.5 border-l-2 transition-colors ${selectedVisitors.includes(v.id) ? "border-l-amber-500 bg-amber-500/5" : "border-l-emerald-700 hover:border-l-emerald-500"
+                        className={`tactical-card px-3 py-2.5 border-l-2 transition-colors ${selectedVisitors.has(v.id) ? "border-l-amber-500 bg-amber-500/5" : v.localhost ? "border-l-pink-500" : "border-l-emerald-700 hover:border-l-emerald-500"
                             }`}
                     >
                         {/* Row 1: Checkbox + Delete + Date-Time | Location | IP Address */}
@@ -384,14 +354,21 @@ export default function VisitorManagement() {
                             {/* Date-Time with controls */}
                             <div className="flex items-start gap-2">
                                 <button
+                                    type="button"
+                                    aria-label={`Select visit at ${formatTimestamp(v.timestamp)}`}
+                                    aria-pressed={selectedVisitors.has(v.id)}
+                                    disabled={streamError}
                                     onClick={() => toggleSelectVisitor(v.id)}
-                                    className={`w-4 h-4 border flex items-center justify-center shrink-0 mt-0.5 ${selectedVisitors.includes(v.id) ? "bg-amber-500 border-amber-500" : "bg-zinc-900 border-zinc-700 hover:border-zinc-500"
+                                    className={`w-4 h-4 border flex items-center justify-center shrink-0 mt-0.5 ${selectedVisitors.has(v.id) ? "bg-amber-500 border-amber-500" : "bg-zinc-900 border-zinc-700 hover:border-zinc-500"
                                         }`}
                                 >
-                                    {selectedVisitors.includes(v.id) && <CheckCircle size={10} className="text-black" />}
+                                    {selectedVisitors.has(v.id) && <CheckCircle size={10} className="text-black" />}
                                 </button>
                                 <button
-                                    onClick={() => setConfirmDelete(v)}
+                                    type="button"
+                                    aria-label={`Delete visit at ${formatTimestamp(v.timestamp)}`}
+                                    disabled={streamError}
+                                    onClick={() => requestDelete([v.id], v)}
                                     className="p-1 bg-red-900/20 border border-red-900/50 text-red-500 hover:bg-red-900/40 shrink-0"
                                 >
                                     <Trash2 size={10} />
@@ -405,7 +382,7 @@ export default function VisitorManagement() {
                             {/* Location */}
                             <div>
                                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">Location</p>
-                                <p className="text-zinc-300 text-[11px]">{v.city}, {v.country}</p>
+                                <p className="text-zinc-300 text-[11px]">{getVisitLocation(v)}</p>
                             </div>
 
                             {/* IP Address */}
@@ -413,7 +390,7 @@ export default function VisitorManagement() {
                                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">IP Address</p>
                                 <div className="flex items-center gap-1">
                                     <div className="w-1 h-1 bg-emerald-500 rounded-full animate-pulse shrink-0"></div>
-                                    <span className="text-emerald-400 text-[11px] font-mono font-semibold">{v.ip}</span>
+                                    <span className="min-w-0 break-all text-emerald-400 text-[11px] font-mono font-semibold">{v.ip}</span>
                                 </div>
                             </div>
                         </div>
@@ -426,7 +403,7 @@ export default function VisitorManagement() {
                             </div>
                             <div>
                                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">Source</p>
-                                <p className="text-zinc-400 text-[11px] break-all">{v.referrer || "Direct"}</p>
+                                <p className="text-zinc-400 text-[11px] break-all">{v.source}</p>
                             </div>
                             <div>
                                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">Visitor ID</p>

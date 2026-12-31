@@ -1,11 +1,14 @@
+import { isLocalhostVisit, LOCALHOST_LABEL } from "./visitSources.js";
+
 export const VISIT_TRAFFIC = {
   browser: { label: "Regular Visits", short: "R" },
   bot: { label: "Detected Bots", short: "B" },
   unknown: { label: "Unclassified", short: "U" },
   hosting: { label: "Hosting Network", short: "H" },
   vpnProxy: { label: "VPN / Proxy", short: "V" },
+  localhost: { label: LOCALHOST_LABEL, short: "L" },
 };
-const EMPTY_COUNTS = { browser: 0, bot: 0, unknown: 0, hosting: 0, vpnProxy: 0 };
+const EMPTY_COUNTS = Object.fromEntries(Object.keys(VISIT_TRAFFIC).map((key) => [key, 0]));
 
 // Check automation markers first because crawler/scanner user agents often include browser tokens.
 const botSignalMarker = /\[BotSignals:[^\]]+\]/i;
@@ -66,6 +69,7 @@ function normalizeVisit(visitOrUserAgent) {
 }
 
 export function getVisitTrafficReason(visitOrUserAgent) {
+  if (isLocalhostVisit(visitOrUserAgent)) return "Local development visit";
   const visit = normalizeVisit(visitOrUserAgent);
   if (!visit) return null;
 
@@ -92,6 +96,7 @@ export function getVisitTrafficReason(visitOrUserAgent) {
 }
 
 export function classifyVisit(visitOrUserAgent) {
+  if (isLocalhostVisit(visitOrUserAgent)) return "localhost";
   const visit = normalizeVisit(visitOrUserAgent);
   if (!visit) return "unknown";
   if (getVisitTrafficReason(visit)) return "bot";
@@ -109,7 +114,9 @@ export function getVisitTrafficBreakdown(visits, field) {
   for (const visit of visits) {
     const label = visit[field];
     const trimmed = typeof label === "string" ? label.trim() : "";
-    const name = field === "os" && trimmed.toLowerCase() === "macos" ? "macOS" : trimmed || "Unknown";
+    let name = trimmed || "Unknown";
+    if (field === "country" && visit.traffic === "localhost") name = LOCALHOST_LABEL;
+    if (field === "os" && trimmed.toLowerCase() === "macos") name = "macOS";
     const counts = groups.get(name) ?? { name, total: 0, ...EMPTY_COUNTS };
     counts[visit.traffic]++;
     counts.total++;

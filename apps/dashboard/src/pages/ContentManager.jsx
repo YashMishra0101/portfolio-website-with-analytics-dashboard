@@ -37,6 +37,17 @@ function isValidEmail(value) {
   return trimmed.length <= 254 && /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed);
 }
 
+function isValidProjectImageUrl(value) {
+  const url = value.trim();
+  if (url.length > 1000 || !url.startsWith("https://")) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
+  } catch {
+    return false;
+  }
+}
+
 function validateContentUrls(data) {
   const errors = [];
   if (data.profilePhotoUrl?.trim() && !isValidRelativeOrHttpUrl(data.profilePhotoUrl)) {
@@ -57,6 +68,9 @@ function validateContentUrls(data) {
   (data.projects || []).forEach((p, idx) => {
     if (p?.link?.trim() && !isValidHttpUrl(p.link)) {
       errors.push(`Project #${idx + 1} link must start with https:// or http://`);
+    }
+    if (p?.imageUrl?.trim() && !isValidProjectImageUrl(p.imageUrl)) {
+      errors.push(`Project #${idx + 1} image must use a public HTTPS URL without credentials (up to 1,000 characters)`);
     }
   });
   (data.openSourceContributions || []).forEach((item, idx) => {
@@ -121,7 +135,7 @@ const DEFAULT_CONTENT = {
   ],
   // Projects
   projects: [
-    { title: "Major Project in Progress", status: "In Development", description: "", tech: [], link: "" },
+    { title: "Major Project in Progress", status: "In Development", description: "", tech: [], link: "", imageUrl: "" },
   ],
   // Open source contributions
   openSourceContributions: [],
@@ -147,7 +161,15 @@ function normalizeContent(data) {
       }))
       : DEFAULT_CONTENT.experience,
     projects: Array.isArray(data.projects)
-      ? data.projects.map((p) => ({ description: "", ...p, tech: Array.isArray(p.tech) ? p.tech : [], link: p.link || "" }))
+      ? data.projects.map((p) => ({
+        title: "",
+        status: "",
+        description: "",
+        ...p,
+        tech: Array.isArray(p?.tech) ? p.tech : [],
+        link: p?.link || "",
+        imageUrl: typeof p?.imageUrl === "string" ? p.imageUrl : "",
+      }))
       : DEFAULT_CONTENT.projects,
     openSourceContributions: Array.isArray(data.openSourceContributions)
       ? data.openSourceContributions.map((item) => ({
@@ -190,11 +212,11 @@ function SectionHeader({ icon, label, color = "zinc", badge }) {
 }
 
 // ─── Helper: form field wrapper ────────────────────────────────────────────────
-function Field({ label, hint, className = "", readOnlyField = false, children }) {
+function Field({ label, htmlFor, hint, className = "", readOnlyField = false, children }) {
   return (
     <div className={`space-y-1.5 ${className}`}>
       <div className="flex items-center gap-1.5 flex-wrap">
-        <label className="text-[10px] text-zinc-400 uppercase font-bold font-mono tracking-wider">
+        <label htmlFor={htmlFor} className="text-[10px] text-zinc-400 uppercase font-bold font-mono tracking-wider">
           {label}
         </label>
         {readOnlyField && (
@@ -351,7 +373,10 @@ export default function ContentManager() {
 
   // ── Projects CRUD ─────────────────────────────────────────────────────────────
   const addProject = () =>
-    setContent((p) => ({ ...p, projects: [...p.projects, { title: "", status: "In Development", description: "", tech: [], link: "" }] }));
+    setContent((p) => ({
+      ...p,
+      projects: [...p.projects, { title: "", status: "In Development", description: "", tech: [], link: "", imageUrl: "" }],
+    }));
   const updateProject = (i, field, val) =>
     setContent((p) => ({ ...p, projects: p.projects.map((pr, idx) => idx === i ? { ...pr, [field]: val } : pr) }));
   const removeProject = (i) =>
@@ -812,6 +837,27 @@ export default function ContentManager() {
                       value={proj.tech?.join(", ") || ""}
                       onChange={(e) => updateProject(i, "tech", e.target.value.split(",").map((t) => t.trim()).filter(Boolean))}
                       placeholder="React, Node.js, MongoDB" />
+                  </Field>
+                  <Field
+                    label="Project Image URL"
+                    htmlFor={`project-image-${i}`}
+                    className="md:col-span-2"
+                    hint="Optional. Paste the public HTTPS delivery URL from Cloudinary or another image host."
+                  >
+                    <input
+                      id={`project-image-${i}`}
+                      type="url"
+                      readOnly={isReadOnly}
+                      maxLength={1000}
+                      className="tactical-input"
+                      value={proj.imageUrl}
+                      onChange={(e) => updateProject(i, "imageUrl", e.target.value)}
+                      onBlur={(e) => {
+                        const trimmed = e.target.value.trim();
+                        if (trimmed !== proj.imageUrl) updateProject(i, "imageUrl", trimmed);
+                      }}
+                      placeholder="https://res.cloudinary.com/your-cloud/image/upload/project.webp"
+                    />
                   </Field>
                 </div>
               </div>

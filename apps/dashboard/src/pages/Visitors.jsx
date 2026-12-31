@@ -3,7 +3,7 @@ import { formatTimestamp } from "../utils/timestamp";
 import { useVisitTimeRange } from "../utils/visitTimeRanges";
 import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
 import { countVisitTraffic, VISIT_TRAFFIC } from "../utils/visitTraffic";
-import { getVisitSource } from "../utils/visitSources";
+import { getVisitLocation, getVisitSource } from "../utils/visitSources";
 import useDashboardVisits from "../hooks/useDashboardVisits";
 import { HOSTING_NETWORK_NOTE } from "../utils/visitNetworks";
 
@@ -18,6 +18,7 @@ const trafficBadge = {
   unknown: "border-zinc-700 text-zinc-400",
   hosting: "border-violet-500/30 text-violet-300",
   vpnProxy: "border-sky-500/30 text-sky-300",
+  localhost: "border-pink-500/30 text-pink-300",
 };
 
 function VisitTrafficBadge({ visit }) {
@@ -60,7 +61,7 @@ export default function Visitors() {
         </div>
       </div>
 
-      <div role="group" aria-label="Recent visitors counts and traffic filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+      <div role="group" aria-label="Recent visitors counts and traffic filters" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-7">
         {trafficFilters.map(([value, label]) => (
           <button
             key={value}
@@ -84,7 +85,7 @@ export default function Visitors() {
         {visibleVisits.map((v) => (
           <div
             key={v.id}
-            className={`tactical-card px-3 py-2.5 border-l-2 ${v.traffic === "bot" ? "border-l-amber-600" : "border-l-zinc-700"}`}
+            className={`tactical-card px-3 py-2.5 border-l-2 ${v.traffic === "bot" ? "border-l-amber-600" : v.traffic === "localhost" ? "border-l-pink-500" : "border-l-zinc-700"}`}
           >
             {/* Row 1: Date-Time | Location | IP Address */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-2">
@@ -100,7 +101,7 @@ export default function Visitors() {
               {/* Location */}
               <div>
                 <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">Location</p>
-                <p className="text-zinc-300 text-[11px]">{v.city}, {v.country}</p>
+                <p className="text-zinc-300 text-[11px]">{getVisitLocation(v)}</p>
               </div>
 
               {/* IP Address */}

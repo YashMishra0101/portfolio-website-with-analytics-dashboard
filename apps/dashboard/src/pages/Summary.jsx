@@ -3,8 +3,9 @@ import { useVisitTimeRange, VISIT_TIME_RANGES } from "../utils/visitTimeRanges";
 import VisitTimeRangeFilter from "../components/VisitTimeRangeFilter";
 import useDashboardVisits from "../hooks/useDashboardVisits";
 import { countVisitTraffic, getVisitTrafficBreakdown, VISIT_TRAFFIC } from "../utils/visitTraffic";
-import { aggregateVisitSources } from "../utils/visitSources";
+import { aggregateVisitSources, LOCALHOST_LABEL } from "../utils/visitSources";
 import { DONUT_PADDING_ANGLE, getDonutLabelPositions } from "../utils/donutLabels";
+import { localDateKey } from "../utils/timestamp";
 import {
   Smartphone,
   Globe,
@@ -59,6 +60,7 @@ const TRAFFIC_COLORS = {
   unknown: "#a1a1aa",
   hosting: COLORS.hosting,
   vpnProxy: COLORS.vpnProxy,
+  localhost: "#f472b6",
 };
 const TRAFFIC_SERIES = Object.entries(VISIT_TRAFFIC).map(([key, traffic]) => ({
   key,
@@ -79,10 +81,17 @@ export default function Summary() {
   const { visitsInRange, hasSnapshot, error } = useDashboardVisits(timeRange);
   const stats = useMemo(() => {
     const browserVisits = visitsInRange.filter((visit) => visit.traffic === "browser");
+    let desktop = 0;
+    let mobile = 0;
+    for (const { os } of browserVisits) {
+      const platform = typeof os === "string" ? os.trim().toLowerCase() : "";
+      if (["windows", "macos", "linux"].includes(platform)) desktop++;
+      if (["android", "ios"].includes(platform)) mobile++;
+    }
     const dailyMap = new Map();
     for (const { createdAt } of visitsInRange) {
       if (!createdAt) continue;
-      const key = createdAt.toISOString().slice(0, 10);
+      const key = localDateKey(createdAt);
       const entry = dailyMap.get(key) ?? {
         name: createdAt.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
         value: 0,
@@ -94,20 +103,24 @@ export default function Summary() {
     return {
       total: visitsInRange.length,
       ...countVisitTraffic(visitsInRange),
-      desktop: browserVisits.filter(({ os }) => ["Windows", "MacOS", "Linux"].includes(os)).length,
-      mobile: browserVisits.filter(({ os }) => ["Android", "iOS"].includes(os)).length,
+      desktop,
+      mobile,
+      otherDevices: browserVisits.length - desktop - mobile,
       chartData: [...dailyMap].sort(([a], [b]) => a.localeCompare(b)).slice(-30).map(([, entry]) => entry),
     };
   }, [visitsInRange]);
 
-  const source = useMemo(
-    () => aggregateVisitSources(visitsInRange.filter((visit) => visit.traffic === "browser")),
-    [visitsInRange],
-  );
+  const source = useMemo(() => {
+    const sources = aggregateVisitSources(visitsInRange.filter((visit) => visit.traffic === "browser"));
+    if (stats.localhost) sources.push({ name: LOCALHOST_LABEL, value: stats.localhost, kind: "localhost" });
+    return sources;
+  }, [visitsInRange, stats.localhost]);
   const { geo, os, topCountry } = useMemo(() => {
-    const countries = getVisitTrafficBreakdown(visitsInRange, "country");
+    const locations = getVisitTrafficBreakdown(visitsInRange, "country");
+    const countries = locations.filter((entry) => !entry.localhost);
+    const local = locations.find((entry) => entry.localhost > 0);
     return {
-      geo: countries.slice(0, 8),
+      geo: [...countries.slice(0, 8), ...(local ? [local] : [])],
       os: getVisitTrafficBreakdown(visitsInRange, "os").map((entry, index) => ({
         ...entry,
         fill: PIE_COLORS[index % PIE_COLORS.length],
@@ -122,6 +135,7 @@ export default function Summary() {
   const browserBreakdown = [
     { label: "Desktop & Laptop", value: stats.desktop.toLocaleString(), Icon: Monitor },
     { label: "Mobile", value: stats.mobile.toLocaleString(), Icon: Smartphone },
+    ...(stats.otherDevices ? [{ label: "Other / Unknown", value: stats.otherDevices.toLocaleString(), Icon: CircleHelp }] : []),
     { label: "Top Country", value: topCountry, Icon: Globe },
   ];
 
@@ -182,7 +196,7 @@ export default function Summary() {
             ))}
           </div>
 
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             {TRAFFIC_SERIES.map(({ key, label, color }) => (
               <div key={key} className="min-w-0">
                 <dt className="flex items-start gap-1.5 text-[10px] font-mono leading-tight text-zinc-400 sm:text-xs">
@@ -194,7 +208,8 @@ export default function Summary() {
             ))}
           </dl>
           <p className="text-[11px] leading-relaxed text-zinc-400">
-            Each visit belongs to one category. Hosting Network identifies a server provider’s IP, and VPN / Proxy identifies a detected VPN or proxy.
+            Each visit belongs to one category. Localhost includes local testing and is excluded from Regular Visits.
+            Hosting Network identifies a server provider’s IP, and VPN / Proxy identifies a detected VPN or proxy.
           </p>
         </section>
 
@@ -388,7 +403,7 @@ export default function Summary() {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <TrafficBreakdownTable entries={geo} groupLabel="Country" />
+              <TrafficBreakdownTable entries={geo} groupLabel="Location" />
             </div>
           ) : <p className="py-8 text-center font-mono text-xs text-zinc-400">No visits in this time range.</p>}
         </section>
@@ -407,12 +422,16 @@ export default function Summary() {
                   <li key={kind ?? `source:${name}`} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_auto]">
                     <span className="break-words text-zinc-300">{name}</span>
                     <span className="col-span-2 row-start-2 h-1.5 min-w-0 overflow-hidden rounded-full bg-zinc-800 sm:col-span-1 sm:col-start-2 sm:row-start-1" aria-hidden="true">
-                      <span className={`block h-full rounded-full ${kind ? "bg-zinc-500" : "bg-amber-500"}`} style={{ width: `${(value / largestSource) * 100}%` }} />
+                      <span className={`block h-full rounded-full ${kind ? "bg-zinc-500" : "bg-amber-500"}`}
+                        style={{ width: `${(value / largestSource) * 100}%`, backgroundColor: kind === "localhost" ? TRAFFIC_COLORS.localhost : undefined }} />
                     </span>
                     <span className="col-start-2 row-start-1 text-right font-bold tabular-nums text-zinc-100 sm:col-start-3">{value.toLocaleString()}</span>
                   </li>
                 ))}
               </ul>
+              {stats.localhost > 0 && (
+                <p className="mt-4 text-xs text-zinc-400">Localhost is shown for comparison and counted separately from regular sources.</p>
+              )}
               {source.some(({ kind }) => kind === "unknown") && (
                 <p className="mt-4 text-xs text-zinc-400">Source Unknown includes direct visits and visits where the referring app or site was hidden.</p>
               )}
@@ -481,7 +500,7 @@ function TrafficBreakdownTable({ entries, groupLabel }) {
         <tr>
           <th scope="col" className="pb-2 font-medium">{groupLabel}</th>
           {TRAFFIC_SERIES.map(({ key, label, short, color }) => (
-            <th key={key} scope="col" aria-label={label} className="w-8 pb-2 text-right font-medium sm:w-14" style={{ color }}>{short}</th>
+            <th key={key} scope="col" aria-label={label} className="w-[9%] pb-2 text-right font-medium" style={{ color }}>{short}</th>
           ))}
         </tr>
       </thead>

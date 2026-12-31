@@ -1,11 +1,18 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 
+const INITIAL_SESSION = { user: null, status: "restoring" };
+const INVALID_SESSION_ERRORS = new Set([
+  "auth/user-disabled",
+  "auth/user-token-expired",
+  "auth/invalid-user-token",
+  "auth/user-not-found",
+]);
+
 const AuthContext = createContext({
-  user: null,
+  ...INITIAL_SESSION,
   isMfaVerified: false,
-  loading: true,
   refreshAuthState: async () => false,
 });
 
@@ -13,49 +20,52 @@ const AuthContext = createContext({
 export const useAuth = () => useContext(AuthContext);
 
 export const AuthProvider = ({ children }) => {
-  const [user, setUser] = useState(null);
-  const [isMfaVerified, setIsMfaVerified] = useState(false);
-  const [loading, setLoading] = useState(true);
-
-  const resolveMfaState = useCallback(async (currentUser) => {
-    if (!currentUser) {
-      setIsMfaVerified(false);
-      return false;
-    }
-    try {
-      const tokenResult = await currentUser.getIdTokenResult();
-      const verified = tokenResult.signInProvider === "custom";
-      setIsMfaVerified(verified);
-      return verified;
-    } catch {
-      setIsMfaVerified(false);
-      return false;
-    }
-  }, []);
+  const [session, setSession] = useState(INITIAL_SESSION);
+  const verificationId = useRef(null);
 
   const refreshAuthState = useCallback(async () => {
+    const requestId = Symbol("auth check");
+    verificationId.current = requestId;
     const currentUser = auth.currentUser;
-    setUser(currentUser ?? null);
-    return resolveMfaState(currentUser);
-  }, [resolveMfaState]);
+    if (!currentUser) {
+      setSession({ user: null, status: "signed-out" });
+      return false;
+    }
+
+    setSession((previous) => {
+      if (previous.status === "restoring" || (previous.status === "unavailable" && previous.user === currentUser)) {
+        return previous;
+      }
+      return { user: currentUser, status: "checking" };
+    });
+
+    let status;
+    try {
+      const tokenResult = await currentUser.getIdTokenResult();
+      status = tokenResult.signInProvider === "custom" ? "verified" : "unverified";
+    } catch (error) {
+      status = INVALID_SESSION_ERRORS.has(error?.code) ? "invalid" : "unavailable";
+    }
+
+    // An older check must not restore access or dismiss a newer session.
+    if (requestId !== verificationId.current || auth.currentUser !== currentUser) return false;
+    setSession({ user: currentUser, status });
+    return status === "verified";
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      if (!active) return;
-      setUser(currentUser ?? null);
-      await resolveMfaState(currentUser);
-      if (active) setLoading(false);
+    const unsubscribe = onAuthStateChanged(auth, () => {
+      void refreshAuthState();
     });
 
     return () => {
-      active = false;
+      verificationId.current = null;
       unsubscribe();
     };
-  }, [resolveMfaState]);
+  }, [refreshAuthState]);
 
   return (
-    <AuthContext.Provider value={{ user, isMfaVerified, loading, refreshAuthState }}>
+    <AuthContext.Provider value={{ ...session, isMfaVerified: session.status === "verified", refreshAuthState }}>
       {children}
     </AuthContext.Provider>
   );

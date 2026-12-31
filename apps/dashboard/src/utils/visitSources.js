@@ -1,5 +1,6 @@
 export const UNKNOWN_VISIT_SOURCE = "Source Unknown";
-const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+export const LOCALHOST_LABEL = "Localhost";
+const loopback = /^(?:127(?:\.\d{1,3}){3}|\[?::1\]?|::ffff:127(?:\.\d{1,3}){3})$/i;
 const emptySources = new Set(["", "direct", "unknown", "source unknown", "referral", "(direct)", "none"]);
 const platforms = [
   ["LinkedIn", ["linkedin", "linkedin.com", "lnkd.in", "com.linkedin.android", "com.linkedin.android.lite"]],
@@ -43,16 +44,34 @@ function normalizeSource(source) {
   return platform?.[0] ?? source.slice(0, 100);
 }
 
+function isLocalHost(value) {
+  const host = value.toLowerCase().replace(/\.$/, "");
+  return host === "localhost" || host.endsWith(".localhost") || loopback.test(host);
+}
+
+export function isLocalhostVisit(visit) {
+  if (!visit || typeof visit !== "object") return false;
+  if (visit.trafficMethod === "localhost" || (typeof visit.ip === "string" && loopback.test(visit.ip.trim()))) return true;
+  if (visit.trafficMethod && visit.trafficMethod !== "raw_referrer") return false;
+  // Older records may have only a source label or a loopback URL.
+  const isLocalSource = (value) => {
+    if (typeof value !== "string") return false;
+    const trimmed = value.trim();
+    return /^local testing$/i.test(trimmed) || isLocalHost(trimmed) || isLocalHost(readSource(trimmed));
+  };
+  return isLocalSource(visit.referrer) || isLocalSource(visit.referrerRaw);
+}
+
+export function getVisitLocation(visit) {
+  return isLocalhostVisit(visit) ? LOCALHOST_LABEL : [visit.city, visit.country].filter(Boolean).join(", ") || "Unknown";
+}
+
 export function getVisitSource(visit) {
+  if (isLocalhostVisit(visit)) return LOCALHOST_LABEL;
   const saved = readSource(visit.referrer);
   const raw = typeof visit.referrerRaw === "string" && /^(?:https?|android-app):\/\//i.test(visit.referrerRaw.trim())
     ? readSource(visit.referrerRaw)
     : "";
-  if (visit.trafficMethod === "localhost" || visit.ip === "127.0.0.1" || visit.ip === "::1"
-    || localHosts.has(saved.toLowerCase()) || localHosts.has(raw.toLowerCase())) {
-    return "Local Testing";
-  }
-
   const normalized = visit.trafficMethod === "raw_referrer" ? null : normalizeSource(saved);
   if (normalized && ["utm", "source_param"].includes(visit.trafficMethod)) return normalized;
   if (visit.trafficMethod === "parsed_referrer" || !normalized) {
@@ -66,7 +85,6 @@ export function aggregateVisitSources(visits) {
   let unknown = 0;
   for (const visit of visits) {
     const name = getVisitSource(visit);
-    if (name === "Local Testing") continue;
     if (name === UNKNOWN_VISIT_SOURCE) {
       unknown++;
       continue;

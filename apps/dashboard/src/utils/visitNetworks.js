@@ -25,7 +25,7 @@ function getVisitNetwork(visit, networks) {
 }
 
 export function getDashboardTraffic(visit, networks) {
-  if (visit.traffic === "bot") return "bot";
+  if (visit.traffic === "bot" || visit.traffic === "localhost") return visit.traffic;
   const network = getVisitNetwork(visit, networks);
   return network === "hosting" || network === "vpnProxy" ? network : visit.traffic;
 }

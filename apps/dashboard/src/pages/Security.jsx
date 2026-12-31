@@ -10,8 +10,14 @@ import {
 import { db } from "../firebase";
 import { tsToDate, formatTimestamp } from "../utils/timestamp";
 import { getDisplayModeLabel } from "../utils/sessionIdentity";
+import SessionPrivacyControls from "../components/SessionPrivacyControls";
 
 const ADMIN_TTL = 30 * 24 * 60 * 60 * 1000; // 30 days in ms
+const HIDDEN_DETAILS = { email: false, ip: false, location: false };
+
+function SensitiveValue({ visible, children }) {
+  return visible ? children : <span className="font-mono text-xs font-normal text-zinc-400">Hidden</span>;
+}
 
 function getSafeMapsUrl(location) {
   const lat = Number(location?.lat);
@@ -21,9 +27,24 @@ function getSafeMapsUrl(location) {
   return `https://www.google.com/maps?q=${encodeURIComponent(`${lat},${lng}`)}`;
 }
 
+function SessionLocation({ log }) {
+  const href = getSafeMapsUrl(log.location);
+  const label = [log.city, log.country].filter(Boolean).join(", ");
+  if (!href) return <span className="text-zinc-400">{label || "Unknown"}</span>;
+
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer"
+      className="flex items-center gap-1 text-emerald-500 hover:text-emerald-400 hover:underline">
+      <MapPin size={12} className="shrink-0" aria-hidden="true" />
+      {label || "View Map"}
+    </a>
+  );
+}
+
 export default function Security() {
   const [logs, setLogs] = useState([]);
   const [now] = useState(() => Date.now());
+  const [visible, setVisible] = useState(HIDDEN_DETAILS);
 
   useEffect(() => {
     const q = query(
@@ -153,25 +174,29 @@ export default function Security() {
 
   return (
     <div className="space-y-6">
-      <div className="border-b border-zinc-800 pb-4 flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-800 pb-4">
         <div>
           <h1 className="tactical-header text-xl">Session History</h1>
           <p className="text-zinc-600 text-[11px] font-mono uppercase">
             Activity History
           </p>
         </div>
-        {/* Active Devices Indicator */}
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-900/15 border border-emerald-900/30 rounded-sm shrink-0">
-          <span className="relative flex h-2 w-2">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
-            <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
-          </span>
-          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-500">
-            Active Devices:
-          </span>
-          <span className="text-[11px] font-bold font-mono text-emerald-400">
-            {activeDeviceCount}
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <SessionPrivacyControls visible={visible}
+            onToggle={(field, checked) => setVisible((current) => ({ ...current, [field]: checked }))}
+            onHideAll={() => setVisible(HIDDEN_DETAILS)} />
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-900/15 border border-emerald-900/30 rounded-sm shrink-0">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-zinc-500">
+              Active Devices:
+            </span>
+            <span className="text-[11px] font-bold font-mono text-emerald-400">
+              {activeDeviceCount}
+            </span>
+          </div>
         </div>
       </div>
 
@@ -210,8 +235,8 @@ export default function Security() {
                 <p className="text-[10px] text-zinc-500 uppercase tracking-widest mb-1">
                   User
                 </p>
-                <p className="text-xs text-zinc-300 truncate" title={log.userId}>
-                  {log.userId}
+                <p className="break-all text-xs text-zinc-300">
+                  <SensitiveValue visible={visible.email}>{log.userId}</SensitiveValue>
                 </p>
               </div>
               <div className="overflow-hidden">
@@ -219,7 +244,7 @@ export default function Security() {
                   IP Address
                 </p>
                 <p className="text-xs text-zinc-400 font-mono break-all">
-                  {log.ip}
+                  <SensitiveValue visible={visible.ip}>{log.ip}</SensitiveValue>
                 </p>
               </div>
               <div className="col-span-2">
@@ -252,19 +277,7 @@ export default function Security() {
                     (ESTIMATED LOCATION)
                   </span>
                 </p>
-                {getSafeMapsUrl(log.location) ? (
-                  <a
-                    href={getSafeMapsUrl(log.location)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-emerald-500 hover:text-emerald-400 text-xs flex items-center gap-1"
-                  >
-                    <MapPin size={12} />
-                    {log.city ? `${log.city}, ${log.country}` : "View Map"}
-                  </a>
-                ) : (
-                  <span className="text-zinc-600 text-xs">-</span>
-                )}
+                <div className="text-xs"><SensitiveValue visible={visible.location}><SessionLocation log={log} /></SensitiveValue></div>
               </div>
             </div>
           </div>
@@ -320,9 +333,8 @@ export default function Security() {
                 </td>
                 <td
                   className="px-4 py-2 text-zinc-400 text-[11px] whitespace-normal break-all align-top"
-                  title={log.userId}
                 >
-                  {log.userId}
+                  <SensitiveValue visible={visible.email}>{log.userId}</SensitiveValue>
                 </td>
                 <td className="px-4 py-2 align-top">
                   <div className="flex items-center gap-2">
@@ -346,26 +358,11 @@ export default function Security() {
                 </td>
                 <td
                   className="px-4 py-2 text-zinc-500 text-[11px] font-mono whitespace-normal break-all align-top"
-                  title={log.ip}
                 >
-                  {log.ip}
+                  <SensitiveValue visible={visible.ip}>{log.ip}</SensitiveValue>
                 </td>
                 <td className="px-4 py-2 text-[11px] align-top">
-                  {getSafeMapsUrl(log.location) ? (
-                    <a
-                      href={getSafeMapsUrl(log.location)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-emerald-600 hover:text-emerald-500 hover:underline flex items-center gap-1"
-                    >
-                      <MapPin size={12} />
-                      {log.city
-                        ? `${log.city}, ${log.country}`
-                        : "View Map (GPS)"}
-                    </a>
-                  ) : (
-                    <span className="text-zinc-700">-</span>
-                  )}
+                  <SensitiveValue visible={visible.location}><SessionLocation log={log} /></SensitiveValue>
                 </td>
               </tr>
             ))}
