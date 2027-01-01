@@ -108,16 +108,10 @@ function safeExternalUrl(value) {
   return isValidHttpUrl(trimmed) ? trimmed : null;
 }
 
-function safeProjectImageUrl(value) {
+function safePortfolioImagePath(value) {
   if (typeof value !== "string") return null;
   const url = value.trim();
-  if (url.length > 1000 || !url.startsWith("https://")) return null;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" && !parsed.username && !parsed.password ? url : null;
-  } catch {
-    return null;
-  }
+  return /^\/api\/portfolio-image\?id=[a-f0-9]{32}$/.test(url) ? url : null;
 }
 
 /** Allow single-slash relative paths (not protocol-relative //) or http(s) URLs. */
@@ -146,7 +140,7 @@ function mergeConfig(firebaseData) {
   return {
     ...DEFAULT_CONFIG,
     ...firebaseData,
-    profilePhotoUrl: safeRelativeOrHttpUrl(firebaseData.profilePhotoUrl ?? DEFAULT_CONFIG.profilePhotoUrl) || "",
+    profilePhotoUrl: safePortfolioImagePath(firebaseData.profilePhotoUrl) || "",
     resumeUrl: safeRelativeOrHttpUrl(firebaseData.resumeUrl ?? DEFAULT_CONFIG.resumeUrl) || "",
     labels: { ...DEFAULT_CONFIG.labels, ...(firebaseData.labels || {}) },
     socials: {
@@ -170,7 +164,7 @@ function mergeConfig(firebaseData) {
       ? firebaseData.projects.map((p) => ({
         ...p,
         link: safeExternalUrl(p?.link),
-        imageUrl: safeProjectImageUrl(p?.imageUrl),
+        imageUrl: safePortfolioImagePath(p?.imageUrl),
         tech: Array.isArray(p?.tech) ? p.tech.filter((tag) => typeof tag === "string" && tag.trim()) : [],
       }))
       : DEFAULT_CONFIG.projects,

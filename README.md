@@ -9,7 +9,7 @@ A public portfolio website for showcasing my projects, skills, and professional 
 [![Firebase](https://img.shields.io/badge/Firebase-Firestore%20%2B%20Auth-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)](https://firebase.google.com)
 [![PNPM](https://img.shields.io/badge/PNPM-Workspaces-F69220?style=for-the-badge&logo=pnpm&logoColor=white)](https://pnpm.io)
 [![License](https://img.shields.io/badge/License-MIT--Style_with_Attribution-green?style=for-the-badge)](LICENSE)
-[![Repository: Open Source](https://img.shields.io/badge/Repository-Open%20Source-111827?style=for-the-badge)](https://github.com/YashMishra0101/portfolio-modern-analytics-dashboard)
+[![Repository: Open Source](https://img.shields.io/badge/Repository-Open%20Source-111827?style=for-the-badge)](https://github.com/YashMishra0101/portfolio-website-with-analytics-dashboard)
 <br/>
 [![Free of Cost: 100%](https://img.shields.io/badge/Free%20of%20Cost-100%25-4c1?style=for-the-badge)](LICENSE)
 [![Dashboard PWA: Enabled](https://img.shields.io/badge/PWA-Enabled-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](apps/dashboard/vite.config.js)
@@ -101,14 +101,14 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 #### C. Content Management
 
-- **Live Portfolio Editor.** Update your profile photo (paste a direct image link with live preview — no file upload needed), name, role, bio, highlighted keywords, availability status, footer tagline, resume link and toggle, social links, GitHub settings, headings/button labels, and show/hide toggles for each section (**Tech Stack**, **Experience**, **GitHub Stats**, **Projects**, **Connect**).
+- **Live Portfolio Editor.** Choose your profile photo from authenticated Cloudinary images and preview it before saving. Edit your name, role, bio, highlighted keywords, availability, footer tagline, resume, social links, GitHub settings, labels, and section visibility.
 - **Easy List Editing.** Add, edit, delete, and reorder **Experience** (with job/internship/freelance and remote/office/hybrid options), **Projects** (with status badges, description, link, and tech tags), and **Open Source Contributions**.
-- **Project Images.** Paste a public HTTPS image URL into **Project Image URL** in the Project Registry. A 16:9 image from Cloudinary or another image host fits the preview area. Missing or unavailable images use a code illustration.
+- **Project Images.** Choose an authenticated Cloudinary image for each project. A 16:9 image fits the preview area. Missing or unavailable images use a code illustration.
 - **Safe Publishing.** Tracks unsaved changes, checks links and email addresses before saving, shows clear success/error alerts, and updates the live portfolio right after you click **Save Configuration**.
 
 #### D. Visitor Management
 
-- **Flexible Filtering.** Filter saved visits by preset range, specific date, calendar month, calendar year, or custom start/end dates. Combine those with country, OS, source (including Localhost), or IP filters. Calendar filters use the dashboard browser's time zone.
+- **Traffic Badges and Filters.** Each visit shows the same traffic category as Recent Visitors. Filter by traffic type, date range, country, OS, source, or IP. Calendar filters use the dashboard browser's time zone.
 - **Single & Bulk Delete.** Select a visit to show the bulk actions. **Select all matching** selects the current filtered results, and **Unselect all** clears the selection. Confirm to start a 10-second countdown. Cancel before it finishes to keep the selected visits. Visits arriving after selection are outside the deletion request.
 
 #### E. Session History
@@ -142,6 +142,7 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 | **Workspace** | PNPM | Shared local dependencies and parallel script execution. |
 | **Styling** | Tailwind CSS v4 | Utility-first rapid UI development. |
 | **Backend & Database** | Firebase Authentication, Cloud Firestore & Vercel Functions | Admin sign-in, real-time data, and server-side security key verification. |
+| **Portfolio Images** | Cloudinary | Authenticated storage and server-side delivery of profile and project previews. |
 | **Data Visualization** | Recharts | Visit trends, OS donut chart, and location stacked bar chart. |
 | **PWA & Caching** | `vite-plugin-pwa` (Workbox) | Dashboard installability, service worker updates, and offline caching. |
 | **Device & Visit Tracking** | `ua-parser-js`, browser signals & IP geolocation APIs | OS/device detection, approximate location, referral source, and multi-signal bot classification. |
@@ -173,8 +174,8 @@ You’ll need Node.js, pnpm, a Firebase project with Firestore, and a Vercel env
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/YashMishra0101/portfolio-modern-analytics-dashboard.git
-cd portfolio-modern-analytics-dashboard
+git clone https://github.com/YashMishra0101/portfolio-website-with-analytics-dashboard.git
+cd portfolio-website-with-analytics-dashboard
 ```
 
 ### 2. Configure Environment Variables
@@ -248,7 +249,7 @@ Run this from the repository root to start both Vite apps. Use the URLs printed 
 pnpm run dev
 ```
 
-`pnpm run dev` starts both Vite apps. The dashboard serves `/api/verify-mfa` and `/api/visit-networks` locally using the server-side variables in `apps/dashboard/.env`. You can also run `vercel dev` from `apps/dashboard` or test on your Vercel deployment. [Vercel local development](https://vercel.com/docs/cli/dev)
+The portfolio runs at `http://localhost:5173` and the dashboard at `http://localhost:5174`. The dashboard serves `/api/verify-mfa`, `/api/visit-networks`, and `/api/portfolio-images` locally using the server-side variables in `apps/dashboard/.env`. The portfolio's local image endpoint uses the local dashboard. You can also run `vercel dev` from `apps/dashboard` or test on your Vercel deployment. [Vercel local development](https://vercel.com/docs/cli/dev)
 
 ### Build Both Apps
 
@@ -262,7 +263,19 @@ pnpm run build
 
 1. **Sign In.** Use your Firebase email and password, then enter the configured security key.
 2. **Publish Content.** Open **Content Management**, edit your portfolio data, and select **Save Configuration**.
-3. **Check Traffic.** Open the portfolio in another tab, then check **Recent Visitors** for the recorded visit or **Analytics Dashboard** for totals. For a source check, open a deployed portfolio URL with a tag such as `?utm_source=linkedin`. Localhost visits appear as **Local Testing** and are excluded from the source chart.
+3. **Check Traffic.** Open the portfolio in another tab, then check **Recent Visitors** for the recorded visit or **Analytics Dashboard** for totals. For a source check, open a deployed portfolio URL with a tag such as `?utm_source=linkedin`. The source chart shows **Localhost** separately for comparison and counts it outside regular sources.
+
+### Manage portfolio images
+
+Set up the connection once before publishing managed images:
+
+1. In Cloudinary, create the **signed** upload preset `authenticated-images` with delivery type **Authenticated** and overwrite disabled.
+2. In Cloudinary **Settings → API Keys**, use a key with the **Viewer** role for image browsing. Copy the complete API Environment Variable value, in the form `cloudinary://API_KEY:API_SECRET@CLOUD_NAME`. Save it as `CLOUDINARY_URL` in the **dashboard** Vercel project's server-side environment. For localhost, add it to `apps/dashboard/.env` and restart the dev server. The dashboard uses its existing Firebase Admin credentials. [Cloudinary API key roles](https://cloudinary.com/documentation/dam_admin_role_management#assign_roles_to_api_keys)
+3. In the **portfolio** Vercel project's environment, set `MEDIA_DASHBOARD_ORIGIN` to the dashboard's stable production origin, for example `https://your-dashboard.vercel.app`. Use the scheme and domain only. Deploy both apps. The existing [Firestore rules](firestore.rules) give the admin write access to the portfolio configuration and deny client access to private media records.
+
+Upload images in Cloudinary using the `authenticated-images` preset. In **Content Management → Cloudinary Images**, click **Browse Cloudinary images**, select a Cloudinary image in the profile or project field, and click **Save Configuration**. The first save removes legacy image URLs from the published configuration. The updated portfolio displays placeholders for legacy images until you select replacements. To replace or unpublish a photo, choose a different image or **No image** and save. Manage the source files in Cloudinary.
+
+The public portfolio serves resized WebP previews from its own origin. Original delivery URLs and credentials stay on the server. Published previews can be copied and may remain cached briefly after an image is removed.
 
 ---
 
@@ -282,7 +295,7 @@ This project was built primarily for personal use. However, if you find bugs or 
 
 ## 📜 License
 
-- **Attribution.** If you use, modify, or distribute this software, credit Yash RK Mishra and link to the [original GitHub repository](https://github.com/YashMishra0101/portfolio-modern-analytics-dashboard) in your README, documentation, About page, or credits, as required by the [license](LICENSE).
+- **Attribution.** If you use, modify, or distribute this software, credit Yash RK Mishra and link to the [original GitHub repository](https://github.com/YashMishra0101/portfolio-website-with-analytics-dashboard) in your README, documentation, About page, or credits, as required by the [license](LICENSE).
 
 **Forking for your own portfolio.** Use your own Firebase project and replace the original author's personal information, including bundled defaults and personal media, before deploying. Use **Content Management** to publish your own profile, projects, links, and GitHub settings.
 

@@ -9,6 +9,7 @@ const SERVER_ENV_KEYS = [
   'FIREBASE_CLIENT_EMAIL',
   'FIREBASE_PRIVATE_KEY',
   'PROXYCHECK_API_KEY',
+  'CLOUDINARY_URL',
 ]
 
 // Dev-only middleware for dashboard API routes.
@@ -27,6 +28,10 @@ function localDashboardApiPlugin(env) {
         ['/api/verify-mfa', () => import('./api/verify-mfa.js')],
         ['/api/visit-networks', () => import('./api/visit-networks.js')],
       ]
+
+      server.middlewares.use('/api/portfolio-images', (req, res, next) => {
+        import('./api/portfolio-images.js').then(({ default: handler }) => handler(req, res)).catch(next)
+      })
 
       for (const [path, loadHandler] of routes) {
         server.middlewares.use(path, (req, res) => {

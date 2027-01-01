@@ -394,7 +394,8 @@
   }
 
   .status {
-    color: var(--color-status);
+    color: #86e3a4;
+    font-weight: 600;
   }
 
   .status::before, .project-status::before {

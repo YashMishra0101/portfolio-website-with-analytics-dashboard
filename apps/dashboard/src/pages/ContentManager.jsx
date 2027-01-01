@@ -1,6 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
 import { doc, setDoc, onSnapshot } from "firebase/firestore";
 import { db } from "../firebase";
+import PortfolioImagePreview from "../components/PortfolioImagePreview";
+import { imagePath, managedImageId, managedImagePath, referencedImageIds } from "../utils/portfolioImages";
+import { requestPortfolioMedia } from "../utils/portfolioMediaApi";
 import {
   Save, User, Link as LinkIcon, AlertCircle, CheckCircle,
   Briefcase, Code, Plus, Trash2, ImageOff, ArrowUp, ArrowDown,
@@ -37,22 +40,23 @@ function isValidEmail(value) {
   return trimmed.length <= 254 && /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(trimmed);
 }
 
-function isValidProjectImageUrl(value) {
-  const url = value.trim();
-  if (url.length > 1000 || !url.startsWith("https://")) return false;
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" && !parsed.username && !parsed.password;
-  } catch {
-    return false;
-  }
+function ImagePicker({ images, value, onChange }) {
+  const selectedId = managedImageId(value) || "";
+  return (
+    <label className="block min-w-0 text-xs text-zinc-400">
+      <span className="mb-1 block font-mono">Cloudinary image</span>
+      <select className="tactical-input w-full" value={selectedId}
+        onChange={(event) => onChange(event.target.value ? imagePath(event.target.value) : "")}>
+        <option value="">No image</option>
+        {selectedId && !images.some(({ id }) => id === selectedId) && <option value={selectedId}>Current image</option>}
+        {images.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+      </select>
+    </label>
+  );
 }
 
 function validateContentUrls(data) {
   const errors = [];
-  if (data.profilePhotoUrl?.trim() && !isValidRelativeOrHttpUrl(data.profilePhotoUrl)) {
-    errors.push("Profile photo URL must start with https://, http://, or /");
-  }
   if (data.resumeUrl?.trim() && !isValidRelativeOrHttpUrl(data.resumeUrl)) {
     errors.push("Resume URL must start with https://, http://, or /");
   }
@@ -68,9 +72,6 @@ function validateContentUrls(data) {
   (data.projects || []).forEach((p, idx) => {
     if (p?.link?.trim() && !isValidHttpUrl(p.link)) {
       errors.push(`Project #${idx + 1} link must start with https:// or http://`);
-    }
-    if (p?.imageUrl?.trim() && !isValidProjectImageUrl(p.imageUrl)) {
-      errors.push(`Project #${idx + 1} image must use a public HTTPS URL without credentials (up to 1,000 characters)`);
     }
   });
   (data.openSourceContributions || []).forEach((item, idx) => {
@@ -287,6 +288,26 @@ export default function ContentManager() {
   const [notification, setNotification] = useState({ type: "", text: "", durationMs: 0 });
   const [content, setContent] = useState(DEFAULT_CONTENT);
   const [savedContent, setSavedContent] = useState(DEFAULT_CONTENT);
+  const [media, setMedia] = useState([]);
+  const [mediaError, setMediaError] = useState("");
+  const [mediaCursor, setMediaCursor] = useState(null);
+  const [mediaLoading, setMediaLoading] = useState(false);
+  const [mediaLoaded, setMediaLoaded] = useState(false);
+
+  async function loadCloudinaryImages(cursor) {
+    setMediaLoading(true);
+    setMediaError("");
+    try {
+      const { images, cursor: nextCursor } = await requestPortfolioMedia({ cursor });
+      setMedia((previous) => cursor ? [...new Map([...previous, ...images].map((image) => [image.id, image])).values()] : images);
+      setMediaCursor(nextCursor);
+      setMediaLoaded(true);
+    } catch (error) {
+      setMediaError(error.message);
+    } finally {
+      setMediaLoading(false);
+    }
+  }
 
   // Real-time sync
   useEffect(() => {
@@ -307,10 +328,9 @@ export default function ContentManager() {
     return () => unsub();
   }, []);
 
-  const isDirty = useMemo(
-    () => JSON.stringify(content) !== JSON.stringify(savedContent),
-    [content, savedContent]
-  );
+  const hasLegacyImages = [savedContent.profilePhotoUrl, ...savedContent.projects.map(({ imageUrl }) => imageUrl)]
+    .some((value) => value && !managedImageId(value));
+  const isDirty = useMemo(() => hasLegacyImages || JSON.stringify(content) !== JSON.stringify(savedContent), [content, savedContent, hasLegacyImages]);
 
   // ── Persist ──────────────────────────────────────────────────────────────────
   const handleSave = async (e) => {
@@ -327,8 +347,17 @@ export default function ContentManager() {
     setSaving(true);
     setNotification({ type: "", text: "", durationMs: 0 });
     try {
-      await setDoc(doc(db, CONTENT_DOC_COLLECTION, CONTENT_DOC_ID), content);
-      setSavedContent(content);
+      const published = {
+        ...content,
+        profilePhotoUrl: managedImagePath(content.profilePhotoUrl),
+        projects: content.projects.map((project) => ({ ...project, imageUrl: managedImagePath(project.imageUrl) })),
+      };
+      const savedIds = new Set(referencedImageIds(savedContent));
+      const newIds = referencedImageIds(published).filter((id) => !savedIds.has(id));
+      if (newIds.length) await requestPortfolioMedia({ ids: newIds });
+      await setDoc(doc(db, CONTENT_DOC_COLLECTION, CONTENT_DOC_ID), published);
+      setContent(published);
+      setSavedContent(published);
       setNotification({
         type: "success",
         text: "Changes saved successfully",
@@ -338,7 +367,7 @@ export default function ContentManager() {
       console.error(err);
       setNotification({
         type: "error",
-        text: "Failed to save changes. Please try again.",
+        text: err.message?.includes("Cloudinary") ? err.message : "Failed to save changes. Please try again.",
         durationMs: 4000,
       });
     } finally {
@@ -441,70 +470,45 @@ export default function ContentManager() {
       </div>
 
       <form onSubmit={handleSave} className="flex flex-col gap-5 w-full">
+        <SectionCard>
+          <SectionHeader icon={<Image size={13} />} label="Cloudinary Images" color="emerald" />
+          <div className="space-y-2 p-4">
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={mediaLoading} onClick={() => loadCloudinaryImages()}
+                className="border border-zinc-700 px-2 py-1.5 text-xs text-zinc-200 hover:border-emerald-500 disabled:opacity-50">
+                {mediaLoading ? "Loading images…" : mediaLoaded ? "Refresh Cloudinary images" : "Browse Cloudinary images"}
+              </button>
+              {mediaCursor && <button type="button" disabled={mediaLoading} onClick={() => loadCloudinaryImages(mediaCursor)}
+                className="border border-zinc-700 px-2 py-1.5 text-xs text-zinc-200 hover:border-emerald-500 disabled:opacity-50">Load more</button>}
+            </div>
+            {mediaError && <p role="alert" className="text-xs text-amber-300">{mediaError}</p>}
+            {!mediaError && mediaLoaded && <p role="status" className="text-xs text-zinc-400">
+              {media.length ? "Choose your images in the profile and project fields below." : "No authenticated Cloudinary images found."}
+            </p>}
+            {hasLegacyImages && <p className="text-xs text-amber-300">Choose Cloudinary replacements for any old images you want to keep before saving.</p>}
+          </div>
+        </SectionCard>
 
         {/* ══════════════════════════════════════════════════════════════
           §0  PROFILE PHOTO
       ══════════════════════════════════════════════════════════════ */}
         <SectionCard>
-          <SectionHeader icon={<Image size={13} />} label="Profile Photo" color="emerald" badge="image url" />
+          <SectionHeader icon={<Image size={13} />} label="Profile Photo" color="emerald" />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
             {/* Input + guide */}
             <div className="space-y-4">
-              <Field
-                label="Photo URL"
-                hint="Paste any valid image URL here"
-              >
-                <input
-                  type="url"
-                  readOnly={isReadOnly}
-                  className="tactical-input"
-                  value={content.profilePhotoUrl || ""}
-                  onChange={(e) => updateField("profilePhotoUrl", e.target.value)}
-                  placeholder="https://..."
-                />
-              </Field>
-
-              <div className="p-3 bg-zinc-900/60 border border-zinc-800/60 rounded-sm space-y-1.5">
-                <p className="text-[9px] text-emerald-500 font-mono uppercase tracking-widest font-bold">Secure Approach</p>
-                <p className="text-[9px] text-zinc-500 font-mono leading-relaxed mt-1">
-                  To guarantee 100% security, the dashboard does not handle direct file uploads.
-                  Simply host your photo somewhere (like Imgur, GitHub, or Cloudinary) and paste the direct link above.
-                </p>
-              </div>
-
-              {!content.profilePhotoUrl?.trim() && (
-                <div className="flex items-center gap-2 p-2.5 bg-amber-950/20 border border-amber-900/40 rounded-sm">
-                  <ImageOff size={12} className="text-amber-500 shrink-0" />
-                  <p className="text-[9px] text-amber-500/80 font-mono">
-                    No URL set — portfolio is showing a blank avatar placeholder.
-                  </p>
-                </div>
-              )}
+              <ImagePicker images={media} value={content.profilePhotoUrl} onChange={(value) => updateField("profilePhotoUrl", value)} />
             </div>
 
             {/* Live preview */}
             <div className="flex flex-col items-center gap-3">
               <p className="text-[9px] text-zinc-600 font-mono uppercase tracking-widest self-start">Live Preview</p>
               <div className="w-32 h-32 rounded-full overflow-hidden border-2 border-zinc-700 bg-zinc-900 flex items-center justify-center">
-                {isValidRelativeOrHttpUrl(content.profilePhotoUrl) ? (
-                  <img
-                    src={content.profilePhotoUrl.trim()}
-                    alt="Profile preview"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                    onError={(e) => { e.target.style.display = "none"; e.target.nextSibling.style.display = "flex"; }}
-                  />
-                ) : null}
-                <div
-                  className="w-full h-full flex items-center justify-center"
-                  style={{ display: isValidRelativeOrHttpUrl(content.profilePhotoUrl) ? "none" : "flex" }}
-                >
-                  <Image size={28} className="text-zinc-700" />
-                </div>
+                <PortfolioImagePreview key={managedImageId(content.profilePhotoUrl)} value={content.profilePhotoUrl} />
               </div>
-              {content.profilePhotoUrl?.trim() && (
-                <p className="text-[9px] text-emerald-500 font-mono">✓ URL set — portfolio will use this photo</p>
+              {managedImageId(content.profilePhotoUrl) && (
+                <p className="text-[9px] text-emerald-500 font-mono">Photo selected</p>
               )}
             </div>
           </div>
@@ -838,27 +842,9 @@ export default function ContentManager() {
                       onChange={(e) => updateProject(i, "tech", e.target.value.split(",").map((t) => t.trim()).filter(Boolean))}
                       placeholder="React, Node.js, MongoDB" />
                   </Field>
-                  <Field
-                    label="Project Image URL"
-                    htmlFor={`project-image-${i}`}
-                    className="md:col-span-2"
-                    hint="Optional. Paste the public HTTPS delivery URL from Cloudinary or another image host."
-                  >
-                    <input
-                      id={`project-image-${i}`}
-                      type="url"
-                      readOnly={isReadOnly}
-                      maxLength={1000}
-                      className="tactical-input"
-                      value={proj.imageUrl}
-                      onChange={(e) => updateProject(i, "imageUrl", e.target.value)}
-                      onBlur={(e) => {
-                        const trimmed = e.target.value.trim();
-                        if (trimmed !== proj.imageUrl) updateProject(i, "imageUrl", trimmed);
-                      }}
-                      placeholder="https://res.cloudinary.com/your-cloud/image/upload/project.webp"
-                    />
-                  </Field>
+                  <div className="md:col-span-2">
+                    <ImagePicker images={media} value={proj.imageUrl} onChange={(value) => updateProject(i, "imageUrl", value)} />
+                  </div>
                 </div>
               </div>
             ))}
