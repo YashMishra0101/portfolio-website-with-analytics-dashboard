@@ -63,7 +63,8 @@ export function isLocalhostVisit(visit) {
 }
 
 export function getVisitLocation(visit) {
-  return isLocalhostVisit(visit) ? LOCALHOST_LABEL : [visit.city, visit.country].filter(Boolean).join(", ") || "Unknown";
+  const parts = [visit.city, visit.country].filter((value) => typeof value === "string" && value.trim() && !/^(?:localhost|local testing|unknown)$/i.test(value.trim()));
+  return parts.join(", ") || "Unknown";
 }
 
 export function getVisitSource(visit) {

@@ -67,6 +67,7 @@ const TRAFFIC_SERIES = Object.entries(VISIT_TRAFFIC).map(([key, traffic]) => ({
   ...traffic,
   color: TRAFFIC_COLORS[key],
 }));
+const LOCATION_TRAFFIC_SERIES = TRAFFIC_SERIES.filter(({ key }) => key !== "localhost");
 const OS_PLATFORMS = [
   { name: "Windows", description: "PC Systems", Icon: Grid2X2, color: "text-blue-400" },
   { name: "macOS", description: "Apple Computers", Icon: Apple, color: "text-zinc-300" },
@@ -116,11 +117,10 @@ export default function Summary() {
     return sources;
   }, [visitsInRange, stats.localhost]);
   const { geo, os, topCountry } = useMemo(() => {
-    const locations = getVisitTrafficBreakdown(visitsInRange, "country");
-    const countries = locations.filter((entry) => !entry.localhost);
-    const local = locations.find((entry) => entry.localhost > 0);
+    const locations = getVisitTrafficBreakdown(visitsInRange.filter((visit) => visit.traffic !== "localhost"), "country");
+    const countries = locations.filter(({ name }) => !/^(?:localhost|local testing|unknown)$/i.test(name));
     return {
-      geo: [...countries.slice(0, 8), ...(local ? [local] : [])],
+      geo: countries.slice(0, 8),
       os: getVisitTrafficBreakdown(visitsInRange, "os").map((entry, index) => ({
         ...entry,
         fill: PIE_COLORS[index % PIE_COLORS.length],
@@ -396,14 +396,14 @@ export default function Summary() {
                       axisLine={false}
                       tickLine={false}
                     />
-                    <Tooltip cursor={{ fill: "#27272a", opacity: 0.4 }} content={<TrafficBreakdownTooltip />} />
-                    {TRAFFIC_SERIES.map(({ key, label, color }) => (
+                    <Tooltip cursor={{ fill: "#27272a", opacity: 0.4 }} content={<TrafficBreakdownTooltip series={LOCATION_TRAFFIC_SERIES} />} />
+                    {LOCATION_TRAFFIC_SERIES.map(({ key, label, color }) => (
                       <Bar key={key} dataKey={key} name={label} stackId="traffic" fill={color} />
                     ))}
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <TrafficBreakdownTable entries={geo} groupLabel="Location" />
+              <TrafficBreakdownTable entries={geo} groupLabel="Location" series={LOCATION_TRAFFIC_SERIES} />
             </div>
           ) : <p className="py-8 text-center font-mono text-xs text-zinc-400">No visits in this time range.</p>}
         </section>
@@ -472,26 +472,26 @@ function OperatingSystemLabel({ entries, name, fill, cx, cy, outerRadius, payloa
   );
 }
 
-function TrafficBreakdownTooltip({ active, payload }) {
+function TrafficBreakdownTooltip({ active, payload, series = TRAFFIC_SERIES }) {
   const entry = payload?.[0]?.payload;
   if (!active || !entry) return null;
 
   return (
     <div className="max-w-48 break-words rounded border border-zinc-700 bg-zinc-950 p-2 font-mono text-xs text-zinc-200 shadow-lg">
       <p className="mb-1 font-bold">{entry.name}</p>
-      {TRAFFIC_SERIES.map(({ key, label, color }) => (
+      {series.map(({ key, label, color }) => (
         <p key={key} style={{ color }}>{entry[key].toLocaleString()} {label}</p>
       ))}
     </div>
   );
 }
 
-function TrafficBreakdownTable({ entries, groupLabel }) {
+function TrafficBreakdownTable({ entries, groupLabel, series = TRAFFIC_SERIES }) {
   return (
     <table className="w-full table-fixed border-collapse text-left font-mono text-xs">
       <caption className="pb-2 text-left text-[11px] text-zinc-400">
         <span className="flex flex-wrap gap-x-3 gap-y-1">
-          {TRAFFIC_SERIES.map(({ key, label, short, color }) => (
+          {series.map(({ key, label, short, color }) => (
             <span key={key} style={{ color }}>{short} = {label}</span>
           ))}
         </span>
@@ -499,7 +499,7 @@ function TrafficBreakdownTable({ entries, groupLabel }) {
       <thead className="border-b border-zinc-700 text-zinc-400">
         <tr>
           <th scope="col" className="pb-2 font-medium">{groupLabel}</th>
-          {TRAFFIC_SERIES.map(({ key, label, short, color }) => (
+          {series.map(({ key, label, short, color }) => (
             <th key={key} scope="col" aria-label={label} className="w-[9%] pb-2 text-right font-medium" style={{ color }}>{short}</th>
           ))}
         </tr>
@@ -511,7 +511,7 @@ function TrafficBreakdownTable({ entries, groupLabel }) {
               {entry.fill && <span className="mr-2 inline-block size-2 rounded-sm" style={{ backgroundColor: entry.fill }} aria-hidden="true" />}
               {entry.name}
             </th>
-            {TRAFFIC_SERIES.map(({ key }) => (
+            {series.map(({ key }) => (
               <td key={key} className="py-2 text-right tabular-nums">{entry[key].toLocaleString()}</td>
             ))}
           </tr>

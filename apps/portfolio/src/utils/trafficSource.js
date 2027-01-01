@@ -1,5 +1,5 @@
 const unknown = "Source Unknown";
-const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const loopbackHost = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])\.?$/i;
 const platforms = [
   ["LinkedIn", "social", ["linkedin.com", "lnkd.in", "com.linkedin.android", "com.linkedin.android.lite"]],
   ["X (Twitter)", "social", ["twitter.com", "x.com", "t.co", "com.twitter.android"]],
@@ -48,7 +48,7 @@ export function resolveTrafficSource({ url, referrer, userAgent, cached, isReloa
   // Store only the origin/package alongside the source, without referrer paths or query strings.
   const raw = external ? `${incoming.protocol}//${incoming.host}` : unknown;
   const result = (source, medium, method, campaign = "none") => ({ source, medium, method, campaign, raw });
-  if (localHosts.has(url.hostname)) return result("Localhost", "development", "localhost");
+  if (loopbackHost.test(url.hostname)) return result("Localhost", "development", "localhost");
 
   const params = url.searchParams;
   const utm = readSourceTag(params.get("utm_source"));

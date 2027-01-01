@@ -57,6 +57,7 @@ export default function VisitorManagement() {
                     localhost: isLocalhostVisit(visit),
                 };
             });
+            records.sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity));
             setVisits(records);
             setStreamError(false);
         }, (error) => {

@@ -115,7 +115,6 @@ export function getVisitTrafficBreakdown(visits, field) {
     const label = visit[field];
     const trimmed = typeof label === "string" ? label.trim() : "";
     let name = trimmed || "Unknown";
-    if (field === "country" && visit.traffic === "localhost") name = LOCALHOST_LABEL;
     if (field === "os" && trimmed.toLowerCase() === "macos") name = "macOS";
     const counts = groups.get(name) ?? { name, total: 0, ...EMPTY_COUNTS };
     counts[visit.traffic]++;

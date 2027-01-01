@@ -102,7 +102,7 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 - **Live Portfolio Editor.** Update your profile photo (paste a direct image link with live preview — no file upload needed), name, role, bio, highlighted keywords, availability status, footer tagline, resume link and toggle, social links, GitHub settings, headings/button labels, and show/hide toggles for each section (**Tech Stack**, **Experience**, **GitHub Stats**, **Projects**, **Connect**).
 - **Easy List Editing.** Add, edit, delete, and reorder **Experience** (with job/internship/freelance and remote/office/hybrid options), **Projects** (with status badges, description, link, and tech tags), and **Open Source Contributions**.
-- **Project Images.** Paste a public HTTPS image URL into **Project Image URL** in the Project Registry.
+- **Project Images.** Paste a public HTTPS image URL into **Project Image URL** in the Project Registry. A 16:9 image from Cloudinary or another image host fits the preview area. Missing or unavailable images use a code illustration.
 - **Safe Publishing.** Tracks unsaved changes, checks links and email addresses before saving, shows clear success/error alerts, and updates the live portfolio right after you click **Save Configuration**.
 
 #### D. Visitor Management
@@ -120,8 +120,10 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 
 ### 🌐 The Public Portfolio
 
-- **Complete Bento-Style Portfolio.** A responsive layout featuring your profile photo, availability badge, bio (with highlighted keywords), resume card, 15-item tech stack, experience, projects, open-source contributions, GitHub activity, contact links, and tagline. All links and email addresses are checked for safety before rendering.
-- **Fast Loading & Live Updates.** Shows default content immediately while Firebase loads in the background, prioritizes key images, animates sections smoothly as you scroll, and caches repeat assets for faster reloads. Updates saved in the dashboard appear live without refreshing the page.
+- **Profile and Navigation.** The introduction brings together your photo, availability, location, bio, resume link, and social profiles. The navigation links to visible sections and collapses into a menu on smaller screens.
+- **Experience and Projects.** The timeline follows the order saved in the dashboard. Project cards appear two per row on desktop and one per row on mobile. Each card can show a preview, status, description, technology tags, and a project link.
+- **Tech Stack and Open Source.** The dashboard controls the Tech Stack heading and visibility. Edit the technology list in [techStack.js](apps/portfolio/src/techStack.js). Open Source Contributions appears when you publish a named entry.
+- **Live Updates.** The page shows a loading placeholder while it waits for the first Firestore snapshot. If the connection fails or takes longer than six seconds, the page uses bundled defaults. New snapshots update the page automatically.
 - **GitHub Activity Cards.** Displays **GitHub Stats**, **Most Used Languages**, and **GitHub Streak** directly from the configured user's GitHub profile repository, with loading placeholders and a fallback profile link if an image is unavailable.
 - **Privacy-Friendly Visit Tracking.** Records visit time, a visitor ID (preventing duplicate counts on quick refreshes), browser/OS, screen size, approximate location (with backup lookup APIs if one fails), and where the visitor came from — saving only the site domain or app name instead of full referral URLs. Also recognizes campaign links (`utm_source`, `source`, `ref`), social click tags, in-app browsers, and reloads.
 - **Lightweight Bot Detection Checks.** Runs quick browser checks to spot headless or automated tools and tags those visits for the dashboard — without slowing down or blocking any visitor.
