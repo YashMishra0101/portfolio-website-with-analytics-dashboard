@@ -1,10 +1,13 @@
-import { useState, useEffect, useMemo } from "react";
-import { collection, query, orderBy, onSnapshot, doc, writeBatch } from "firebase/firestore";
+import { useState, useMemo } from "react";
+import { doc, writeBatch } from "firebase/firestore";
 import { db, auth } from "../firebase";
-import { tsToDate, formatTimestamp } from "../utils/timestamp";
-import { getVisitLocation, getVisitSource, isLocalhostVisit } from "../utils/visitSources";
+import { formatTimestamp } from "../utils/timestamp";
+import { getVisitLocation, getVisitSource } from "../utils/visitSources";
+import { VISIT_TRAFFIC } from "../utils/visitTraffic";
 import { createVisitorDateMatcher, VISITOR_MONTHS } from "../utils/visitorDateFilters";
 import VisitDeleteDialog from "../components/VisitDeleteDialog";
+import VisitTrafficBadge from "../components/VisitTrafficBadge";
+import useDashboardVisits from "../hooks/useDashboardVisits";
 import {
     Trash2,
     AlertTriangle,
@@ -29,48 +32,40 @@ const DEFAULT_FILTERS = {
     country: "all",
     os: "all",
     source: "all",
+    traffic: "all",
     ip: "",
+};
+
+const trafficBorder = {
+    browser: "border-l-emerald-700 hover:border-l-emerald-500",
+    bot: "border-l-amber-600",
+    unknown: "border-l-zinc-700",
+    hosting: "border-l-violet-500",
+    vpnProxy: "border-l-sky-500",
+    localhost: "border-l-pink-500",
 };
 
 const filterControlClass = "w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none";
 const DELETE_BATCH_SIZE = 400;
 
 export default function VisitorManagement() {
-    const [visits, setVisits] = useState([]);
+    const { visitsInRange, error } = useDashboardVisits("Total");
+    const streamError = Boolean(error);
+    const visits = useMemo(() => visitsInRange.map((visit) => ({
+        ...visit,
+        source: getVisitSource(visit),
+    })), [visitsInRange]);
     const [selectedVisitors, setSelectedVisitors] = useState(new Set());
     const [deleteResult, setDeleteResult] = useState(null);
     const [deleteRequest, setDeleteRequest] = useState(null);
     const [showFilters, setShowFilters] = useState(false);
-    const [streamError, setStreamError] = useState(false);
     const [filters, setFilters] = useState(DEFAULT_FILTERS);
 
-    useEffect(() => {
-        const q = query(collection(db, "visits"), orderBy("timestamp", "desc"));
-        return onSnapshot(q, (snapshot) => {
-            const records = snapshot.docs.map((record) => {
-                const visit = record.data();
-                return {
-                    ...visit,
-                    id: record.id,
-                    date: tsToDate(visit.timestamp, null),
-                    source: getVisitSource(visit),
-                    localhost: isLocalhostVisit(visit),
-                };
-            });
-            records.sort((a, b) => (b.date?.getTime() ?? -Infinity) - (a.date?.getTime() ?? -Infinity));
-            setVisits(records);
-            setStreamError(false);
-        }, (error) => {
-            console.error("Error fetching visitors:", error);
-            setStreamError(true);
-        });
-    }, []);
-
     const filterOptions = useMemo(() => {
-        const countries = [...new Set(visits.filter((v) => !v.localhost).map((v) => v.country).filter(Boolean))].sort();
+        const countries = [...new Set(visits.filter((v) => v.traffic !== "localhost").map((v) => v.country).filter(Boolean))].sort();
         const osList = [...new Set(visits.map((v) => v.os).filter(Boolean))].sort();
         const sources = [...new Set(visits.map((v) => v.source))].sort();
-        const years = [...new Set(visits.map((v) => v.date?.getFullYear()).filter(Number.isFinite))].sort((a, b) => b - a);
+        const years = [...new Set(visits.map((v) => v.createdAt?.getFullYear()).filter(Number.isFinite))].sort((a, b) => b - a);
         return { countries, osList, sources, years };
     }, [visits]);
 
@@ -78,17 +73,18 @@ export default function VisitorManagement() {
         const matchesDate = createVisitorDateMatcher(filters);
         const ipSearch = filters.ip.trim().toLowerCase();
         return visits.filter((v) =>
-            matchesDate(v.date) &&
-            (filters.country === "all" || (!v.localhost && v.country === filters.country)) &&
+            matchesDate(v.createdAt) &&
+            (filters.country === "all" || (v.traffic !== "localhost" && v.country === filters.country)) &&
             (filters.os === "all" || v.os === filters.os) &&
             (filters.source === "all" || v.source === filters.source) &&
+            (filters.traffic === "all" || v.traffic === filters.traffic) &&
             (!ipSearch || v.ip?.toLowerCase().includes(ipSearch))
         );
     }, [visits, filters]);
 
     const filteredSelection = filteredVisits.filter((visit) => selectedVisitors.has(visit.id));
     const allFilteredSelected = filteredVisits.length > 0 && filteredSelection.length === filteredVisits.length;
-    const activeFiltersCount = [filters.dateRange, filters.country, filters.os, filters.source]
+    const activeFiltersCount = [filters.dateRange, filters.country, filters.os, filters.source, filters.traffic]
         .filter((value) => value !== "all").length + Number(Boolean(filters.ip.trim()));
 
     function updateFilter(field, value) {
@@ -165,6 +161,7 @@ export default function VisitorManagement() {
                 <div className="flex gap-1.5 items-center flex-wrap">
                     <button
                         onClick={() => setShowFilters(!showFilters)}
+                        aria-expanded={showFilters}
                         className={`flex gap-1 items-center px-2 py-1 border text-[9px] font-bold uppercase tracking-widest transition-all ${showFilters || activeFiltersCount > 0
                             ? "bg-amber-900/20 border-amber-500/50 text-amber-400"
                             : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
@@ -195,7 +192,7 @@ export default function VisitorManagement() {
                             <RotateCcw size={10} /> Reset
                         </button>
                     </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
                         <div>
                             <label className="flex items-center gap-1 text-zinc-500 uppercase tracking-widest mb-1">
                                 <Calendar size={8} /> Date range
@@ -289,6 +286,16 @@ export default function VisitorManagement() {
                             </select>
                         </div>
                         <div>
+                            <label htmlFor="visit-filter-traffic" className="flex items-center gap-1 text-zinc-500 uppercase tracking-widest mb-1">
+                                <Filter size={8} aria-hidden="true" /> Traffic type
+                            </label>
+                            <select id="visit-filter-traffic" value={filters.traffic} onChange={(e) => updateFilter("traffic", e.target.value)}
+                                className={filterControlClass}>
+                                <option value="all">All Types</option>
+                                {Object.entries(VISIT_TRAFFIC).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+                            </select>
+                        </div>
+                        <div>
                             <label className="text-zinc-500 uppercase tracking-widest mb-1 block">IP Search</label>
                             <input type="text" aria-label="IP search" value={filters.ip} onChange={(e) => updateFilter("ip", e.target.value)}
                                 placeholder="192.168..." className="w-full px-2 py-1 bg-zinc-950 border border-zinc-800 text-zinc-300 text-[10px] font-mono focus:border-amber-500/50 focus:outline-none placeholder:text-zinc-700" />
@@ -347,7 +354,7 @@ export default function VisitorManagement() {
                 {filteredVisits.map((v) => (
                     <div
                         key={v.id}
-                        className={`tactical-card px-3 py-2.5 border-l-2 transition-colors ${selectedVisitors.has(v.id) ? "border-l-amber-500 bg-amber-500/5" : v.localhost ? "border-l-pink-500" : "border-l-emerald-700 hover:border-l-emerald-500"
+                        className={`tactical-card px-3 py-2.5 border-l-2 transition-colors ${selectedVisitors.has(v.id) ? "border-l-amber-500 bg-amber-500/5" : trafficBorder[v.traffic]
                             }`}
                     >
                         {/* Row 1: Checkbox + Delete + Date-Time | Location | IP Address */}
@@ -374,9 +381,10 @@ export default function VisitorManagement() {
                                 >
                                     <Trash2 size={10} />
                                 </button>
-                                <div>
+                                <div className="min-w-0">
                                     <p className="text-zinc-600 text-[9px] uppercase tracking-widest mb-0.5">Date & Time</p>
                                     <p className="text-zinc-400 text-[11px] font-mono">{formatTimestamp(v.timestamp)}</p>
+                                    <div className="mt-1"><VisitTrafficBadge visit={v} /></div>
                                 </div>
                             </div>
 

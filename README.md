@@ -1,7 +1,8 @@
 <div align="center">
 
 # Developer Portfolio with a Real-Time Visitor Analytics & Content Management Dashboard
-**A professional, dual-application system combining a high-speed public portfolio with a secure, real-time analytics and content management dashboard.**
+
+A public portfolio website for showcasing my projects, skills, and professional experience. A private admin dashboard lets me monitor visitor traffic in real time and update portfolio content without editing the source code.
 
 [![React](https://img.shields.io/badge/React-Framework-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev)
 [![Vite](https://img.shields.io/badge/Vite-Build%20Tool-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev)

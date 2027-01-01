@@ -79,6 +79,10 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
   return {
+    server: {
+      port: 5174,
+      strictPort: true,
+    },
     plugins: [
       react(),
       localDashboardApiPlugin(env),
@@ -124,9 +128,6 @@ export default defineConfig(({ mode }) => {
         },
         workbox: {
           navigateFallbackDenylist: [/^\/api\//],
-        },
-        devOptions: {
-          enabled: true
         }
       })
     ],
