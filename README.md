@@ -25,8 +25,7 @@ A public portfolio website for showcasing my projects, skills, and professional 
 
 
 
-
-https://github.com/user-attachments/assets/237ed570-190f-4ce9-976d-83641f062389
+https://github.com/user-attachments/assets/98bc0962-8ad1-4466-8693-10be5f0e83e4
 
 
 
