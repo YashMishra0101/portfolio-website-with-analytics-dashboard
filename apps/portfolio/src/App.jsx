@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import GitHubStatsCards from "./GitHubStatsCards";
 import { TECH_STACK } from "./techStack";
+import { contributionPullNumber, normalizeContribution } from "../../../shared/openSourceContributions.mjs";
 import {
   ArrowDownRight, ArrowUp, ArrowUpRight, BriefcaseBusiness, Check, ChevronDown,
   Clock3, Code2, Copy, FileDown, FlaskConical, GitBranch, GitPullRequest, Laptop,
@@ -170,10 +171,7 @@ function mergeConfig(firebaseData) {
       : DEFAULT_CONFIG.projects,
     openSourceContributions: Array.isArray(firebaseData.openSourceContributions)
       ? firebaseData.openSourceContributions
-        .map((item) => ({
-          companyName: typeof item?.companyName === "string" ? item.companyName.trim() : "",
-          link: typeof item?.link === "string" ? item.link.trim() : "",
-        }))
+        .map(normalizeContribution)
         .filter((item) => item.companyName !== "")
         .map((item) => ({
           ...item,
@@ -181,6 +179,40 @@ function mergeConfig(firebaseData) {
         }))
       : DEFAULT_CONFIG.openSourceContributions,
   };
+}
+
+const contributionDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
+
+function ContributionCard({ item }) {
+  const pullNumber = contributionPullNumber(item.link);
+  const mergedOn = item.status === "Merged" && item.mergedOn;
+  return (
+    <li className="contribution">
+      <div className="contribution-details">
+        <h3><GitPullRequest aria-hidden="true" /><span>{item.companyName}{item.projectName && ` · ${item.projectName}`}</span></h3>
+        {(item.status || item.type) && (
+          <div className="contribution-tags">
+            {item.status && <span data-status={item.status}>{item.status}</span>}
+            {item.type && <span>{item.type}</span>}
+          </div>
+        )}
+        {item.description && <p className="contribution-summary">{item.description}</p>}
+        {(pullNumber || mergedOn) && (
+          <dl className="contribution-meta">
+            {pullNumber && <div><dt>Pull request</dt><dd>#{pullNumber}</dd></div>}
+            {mergedOn && <div><dt>Merged</dt><dd><time dateTime={mergedOn}>{contributionDate.format(new Date(mergedOn))}</time></dd></div>}
+          </dl>
+        )}
+      </div>
+      {item.link && (
+        <a href={item.link} target="_blank" rel="noopener noreferrer" className="portfolio-action">
+          <span>{pullNumber ? "View Pull Request" : "View Contribution"}</span>
+          <ArrowUpRight aria-hidden="true" />
+          <span className="sr-only">{` — ${item.companyName}`}</span>
+        </a>
+      )}
+    </li>
+  );
 }
 
 /** Highlight specific keywords inside bio text */
@@ -943,16 +975,7 @@ function App() {
           <Section id="open-source" title="Open Source Contributions" icon={GitBranch}>
             <ul className="grid gap-3" role="list">
               {openSourceContributions.map((item, index) => (
-                <li key={index} className="contribution">
-                  <h3><GitPullRequest aria-hidden="true" />{item.companyName}</h3>
-                  {item.link && (
-                    <a href={item.link} target="_blank" rel="noopener noreferrer" className="portfolio-action">
-                      <span>View Contribution</span>
-                      <ArrowUpRight aria-hidden="true" />
-                      <span className="sr-only">{` — ${item.companyName}`}</span>
-                    </a>
-                  )}
-                </li>
+                <ContributionCard key={index} item={item} />
               ))}
             </ul>
           </Section>

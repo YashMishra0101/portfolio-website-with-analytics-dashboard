@@ -759,7 +759,7 @@
     background: var(--bg-hover);
   }
 
-  .timeline article, .contribution {
+  .timeline article {
     @apply flex items-center justify-between gap-4 px-5 py-4;
   }
 
@@ -906,11 +906,32 @@
   .tech-mark { @apply size-[18px] shrink-0; }
   .tech-mark-text { @apply min-w-[18px] text-center text-[11px] font-bold; }
 
-  .contribution, .contribution h3 {
-    @apply flex flex-wrap items-center gap-3;
+  .contribution {
+    @apply grid items-start justify-items-start gap-4 p-5;
   }
 
-  .contribution h3 svg { @apply size-5; }
+  @media (min-width: 40rem) {
+    .contribution { grid-template-columns: minmax(0, 1fr) auto; }
+  }
+
+  .contribution-details { @apply grid min-w-0 gap-3; }
+  .contribution h3 { @apply flex items-baseline gap-3; }
+  .contribution h3 span { overflow-wrap: anywhere; }
+  .contribution h3 svg { @apply size-5 shrink-0 self-center; }
+  .contribution-tags { @apply flex flex-wrap gap-2; }
+  .contribution-tags span { @apply rounded-full border border-border px-2.5 py-1 text-xs font-medium text-sub; }
+  .contribution-tags [data-status="Merged"] {
+    color: var(--color-status);
+    background: var(--status-wash);
+  }
+  .contribution-summary {
+    @apply max-w-[65ch] text-sm leading-relaxed text-sub;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .contribution-meta { @apply flex flex-wrap gap-x-5 gap-y-1 text-xs text-sub; }
+  .contribution-meta div { @apply flex flex-wrap gap-1.5; }
+  .contribution-meta dd { @apply font-semibold; }
 
   .contact-links {
     @apply grid gap-3;

@@ -4,6 +4,7 @@ import { db } from "../firebase";
 import PortfolioImagePreview from "../components/PortfolioImagePreview";
 import { imagePath, managedImageId, managedImagePath, referencedImageIds } from "../utils/portfolioImages";
 import { requestPortfolioMedia } from "../utils/portfolioMediaApi";
+import { CONTRIBUTION_STATUSES, normalizeContribution } from "../../../../shared/openSourceContributions.mjs";
 import {
   Save, User, Link as LinkIcon, AlertCircle, CheckCircle,
   Briefcase, Code, Plus, Trash2, ImageOff, ArrowUp, ArrowDown,
@@ -173,10 +174,7 @@ function normalizeContent(data) {
       }))
       : DEFAULT_CONTENT.projects,
     openSourceContributions: Array.isArray(data.openSourceContributions)
-      ? data.openSourceContributions.map((item) => ({
-        companyName: typeof item?.companyName === "string" ? item.companyName : "",
-        link: typeof item?.link === "string" ? item.link : "",
-      }))
+      ? data.openSourceContributions.map(normalizeContribution)
       : DEFAULT_CONTENT.openSourceContributions,
   };
 }
@@ -351,6 +349,7 @@ export default function ContentManager() {
         ...content,
         profilePhotoUrl: managedImagePath(content.profilePhotoUrl),
         projects: content.projects.map((project) => ({ ...project, imageUrl: managedImagePath(project.imageUrl) })),
+        openSourceContributions: content.openSourceContributions.map(normalizeContribution),
       };
       const savedIds = new Set(referencedImageIds(savedContent));
       const newIds = referencedImageIds(published).filter((id) => !savedIds.has(id));
@@ -423,7 +422,7 @@ export default function ContentManager() {
   const addOpenSourceContribution = () =>
     setContent((p) => ({
       ...p,
-      openSourceContributions: [...(p.openSourceContributions || []), { companyName: "", link: "" }],
+      openSourceContributions: [...p.openSourceContributions, normalizeContribution()],
     }));
   const updateOpenSourceContribution = (i, field, val) =>
     setContent((p) => ({
@@ -628,18 +627,26 @@ export default function ContentManager() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 p-4">
-                  <Field label="Company Name">
+                  <Field label="Organization" htmlFor={`contribution-${i}-organization`}>
                     <input
+                      id={`contribution-${i}-organization`}
                       type="text"
                       readOnly={isReadOnly}
                       className="tactical-input"
                       value={item.companyName || ""}
                       onChange={(e) => updateOpenSourceContribution(i, "companyName", e.target.value)}
-                      placeholder="e.g. Vercel"
+                      placeholder="e.g. Vercel Community"
                     />
                   </Field>
-                  <Field label="Contribution Link" hint="Must be a valid public URL">
+                  <Field label="Project or Repository" htmlFor={`contribution-${i}-project`}>
+                    <input id={`contribution-${i}-project`} type="text" readOnly={isReadOnly} className="tactical-input"
+                      value={item.projectName} onChange={(e) => updateOpenSourceContribution(i, "projectName", e.target.value)}
+                      placeholder="e.g. PHP Runtime" />
+                  </Field>
+                  <Field label="Contribution Link" htmlFor={`contribution-${i}-link`} className="md:col-span-2"
+                    hint="GitHub pull request links automatically display the PR number.">
                     <input
+                      id={`contribution-${i}-link`}
                       type="url"
                       readOnly={isReadOnly}
                       className="tactical-input"
@@ -648,6 +655,29 @@ export default function ContentManager() {
                       placeholder="https://..."
                     />
                   </Field>
+                  <Field label="Description" htmlFor={`contribution-${i}-description`} className="md:col-span-2"
+                    hint="Summarize what you changed and why.">
+                    <textarea id={`contribution-${i}-description`} rows={3} readOnly={isReadOnly} className="tactical-input resize-y"
+                      value={item.description} onChange={(e) => updateOpenSourceContribution(i, "description", e.target.value)} />
+                  </Field>
+                  <Field label="Contribution Type" htmlFor={`contribution-${i}-type`}>
+                    <input id={`contribution-${i}-type`} type="text" readOnly={isReadOnly} className="tactical-input"
+                      value={item.type} onChange={(e) => updateOpenSourceContribution(i, "type", e.target.value)}
+                      placeholder="e.g. Bug Fix" />
+                  </Field>
+                  <Field label="Status" htmlFor={`contribution-${i}-status`}>
+                    <select id={`contribution-${i}-status`} disabled={isReadOnly} className="tactical-input"
+                      value={item.status} onChange={(e) => updateOpenSourceContribution(i, "status", e.target.value)}>
+                      <option value="">No status</option>
+                      {CONTRIBUTION_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                    </select>
+                  </Field>
+                  {item.status === "Merged" && (
+                    <Field label="Merge Date" htmlFor={`contribution-${i}-merged`}>
+                      <input id={`contribution-${i}-merged`} type="date" readOnly={isReadOnly} className="tactical-input"
+                        value={item.mergedOn} onChange={(e) => updateOpenSourceContribution(i, "mergedOn", e.target.value)} />
+                    </Field>
+                  )}
                 </div>
               </div>
             ))}
