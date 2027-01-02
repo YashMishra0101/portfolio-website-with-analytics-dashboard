@@ -181,6 +181,31 @@ function mergeConfig(firebaseData) {
   };
 }
 
+const CONFIG_CACHE_KEY = `portfolio:published-config:${import.meta.env.VITE_FIREBASE_PROJECT_ID ?? ""}`;
+const CONFIG_CACHE_MS = 60_000;
+
+function readCachedConfig() {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(CONFIG_CACHE_KEY));
+    const age = Date.now() - cached?.savedAt;
+    if (age >= 0 && age < CONFIG_CACHE_MS && cached.data && typeof cached.data === "object" && !Array.isArray(cached.data)) {
+      return mergeConfig(cached.data);
+    }
+  } catch {
+    // Storage may be unavailable or contain an invalid snapshot.
+  }
+  return null;
+}
+
+function cachePublishedConfig(data) {
+  try {
+    if (data) sessionStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
+    else sessionStorage.removeItem(CONFIG_CACHE_KEY);
+  } catch {
+    // Live updates remain available without session storage.
+  }
+}
+
 const contributionDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
 
 function ContributionCard({ item }) {
@@ -708,15 +733,16 @@ function ConnectCard({ label, icon: Icon, href, email }) {
 }
 
 function App() {
-  const [config, setConfig] = useState(null);
+  const [config, setConfig] = useState(readCachedConfig);
   const [activeSection, setActiveSection] = useState("");
+  const restoredAnchor = useRef(false);
 
   // Allow late snapshots to replace the offline fallback.
   useEffect(() => {
     let disposed = false;
     let unsubscribe;
     const showFallback = () => setConfig((current) => current ?? DEFAULT_CONFIG);
-    const fallbackTimer = window.setTimeout(showFallback, 6000);
+    const fallbackTimer = window.setTimeout(showFallback, 2000);
 
     const handleSyncError = (error) => {
       if (disposed) return;
@@ -732,6 +758,7 @@ function App() {
         unsubscribe = subscribeToPortfolioConfig((data) => {
           if (disposed) return;
           clearTimeout(fallbackTimer);
+          cachePublishedConfig(data);
           setConfig(data ? mergeConfig(data) : DEFAULT_CONFIG);
         }, handleSyncError);
         if (!unsubscribe) showFallback();
@@ -748,12 +775,14 @@ function App() {
   }, []);
 
   // A bookmarked section may only exist after the initial snapshot.
-  const ready = Boolean(config);
   useEffect(() => {
-    if (ready && window.location.hash) {
-      document.getElementById(window.location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+    if (config && window.location.hash && !restoredAnchor.current) {
+      const target = document.getElementById(window.location.hash.slice(1));
+      if (!target) return;
+      restoredAnchor.current = true;
+      target.scrollIntoView({ behavior: "instant" });
     }
-  }, [ready]);
+  }, [config]);
 
   useEffect(() => {
     if (!config || typeof IntersectionObserver === "undefined" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -928,7 +957,7 @@ function App() {
               )}
             </div>
           </div>
-          <Portrait key={profilePhotoUrl} name={name} src={profilePhotoUrl} initials={initials} showTools={sections.showTechStack} />
+          <Portrait key={profilePhotoUrl} name={name} src={profilePhotoUrl ? `${profilePhotoUrl}&size=portrait` : ""} initials={initials} showTools={sections.showTechStack} />
         </div>
 
         {showExperience && (

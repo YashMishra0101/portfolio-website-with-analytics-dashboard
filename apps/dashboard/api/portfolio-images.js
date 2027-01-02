@@ -77,12 +77,17 @@ async function registerSelection(db, ids) {
   return true;
 }
 
-async function serveImage(db, id, isAdmin, res) {
+async function serveImage(db, id, isAdmin, size, res) {
+  const assetRef = db.collection(MEDIA_COLLECTION).doc(id);
+  let snapshot;
   if (!isAdmin) {
-    const content = await db.doc("portfolio/config").get();
+    const [content, media] = await db.getAll(db.doc("portfolio/config"), assetRef);
     if (!referencedImageIds(content.data()).includes(id)) return json(res, 404, { error: "Image not found" });
+    snapshot = media;
+  } else {
+    snapshot = await assetRef.get();
   }
-  const asset = (await db.collection(MEDIA_COLLECTION).doc(id).get()).data();
+  const asset = snapshot.data();
   if (!isAdmin && asset?.state !== "ready") return json(res, 404, { error: "Image not found" });
   configureCloudinary();
   let publicId = asset?.state === "ready" ? asset.publicId : undefined;
@@ -93,7 +98,7 @@ async function serveImage(db, id, isAdmin, res) {
   if (!publicId) return json(res, 404, { error: "Image not found" });
   const source = cloudinary.url(publicId, {
     type: "authenticated", resource_type: "image", sign_url: true,
-    transformation: [{ crop: "limit", width: 1600, height: 1200, quality: "auto:good", fetch_format: "webp" }],
+    transformation: [{ crop: "limit", width: size === "portrait" ? 640 : 1600, height: size === "portrait" ? 640 : 1200, quality: "auto:good", fetch_format: "webp" }],
   });
   if (new URL(source).origin !== "https://res.cloudinary.com") throw new Error("Unexpected image origin");
   const upstream = await fetch(source, { redirect: "error", signal: AbortSignal.timeout(9000) });
@@ -127,11 +132,13 @@ export default async function handler(req, res) {
   }
   const query = new URL(req.url, "http://localhost").searchParams;
   const id = query.get("id");
+  const size = query.get("size");
   if (id !== null && !MEDIA_ID.test(id)) return json(res, 404, { error: "Image not found" });
+  if (size !== null && (!id || size !== "portrait")) return json(res, 404, { error: "Image not found" });
   const token = typeof req.headers.authorization === "string" && /^Bearer (\S+)$/.exec(req.headers.authorization)?.[1];
 
   try {
-    if (req.method === "GET" && id && !req.headers.authorization) return await serveImage(getFirestore(firebaseApp()), id, false, res);
+    if (req.method === "GET" && id && !req.headers.authorization) return await serveImage(getFirestore(firebaseApp()), id, false, size, res);
     if (!token) return json(res, 401, { error: "Sign in to manage images" });
     const app = firebaseApp();
     const identity = await getAuth(app).verifyIdToken(token, true).catch(() => null);
@@ -142,7 +149,7 @@ export default async function handler(req, res) {
     const db = getFirestore(app);
     if (!process.env.CLOUDINARY_URL) return json(res, 503, { error: "Cloudinary is not connected to the dashboard yet" });
     if (req.method === "GET") {
-      if (id) return await serveImage(db, id, true, res);
+      if (id) return await serveImage(db, id, true, size, res);
       const cursor = query.get("cursor");
       if (cursor != null && cursor.length > 2048) return json(res, 400, { error: "Invalid Cloudinary page" });
       configureCloudinary();

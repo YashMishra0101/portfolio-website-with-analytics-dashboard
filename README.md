@@ -124,7 +124,7 @@ A private admin panel for monitoring traffic and editing your portfolio. Access 
 - **Profile and Navigation.** The introduction brings together your photo, availability, location, bio, resume link, and social profiles. The navigation links to visible sections and collapses into a menu on smaller screens.
 - **Experience and Projects.** The timeline follows the order saved in the dashboard. Project cards appear two per row on desktop and one per row on mobile. Each card can show a preview, status, description, technology tags, and a project link.
 - **Tech Stack and Open Source.** The dashboard controls the Tech Stack heading and visibility. Edit the technology list in [techStack.js](apps/portfolio/src/techStack.js). Open Source Contributions appears when you publish a named entry.
-- **Live Updates.** The page shows a loading placeholder while it waits for the first Firestore snapshot. If the connection fails or takes longer than six seconds, the page uses bundled defaults. New snapshots update the page automatically.
+- **Live Updates.** The portfolio reuses a recent published snapshot on reload within the same browser tab. Without a recent snapshot, it shows the loading placeholder for up to two seconds before displaying bundled defaults. Firestore updates replace either version automatically.
 - **GitHub Activity Cards.** Displays **GitHub Stats**, **Most Used Languages**, and **GitHub Streak** directly from the configured user's GitHub profile repository, with loading placeholders and a fallback profile link if an image is unavailable.
 - **Privacy-Friendly Visit Tracking.** Records visit time, a visitor ID (preventing duplicate counts on quick refreshes), browser/OS, screen size, approximate location (with backup lookup APIs if one fails), and where the visitor came from — saving only the site domain or app name instead of full referral URLs. Also recognizes campaign links (`utm_source`, `source`, `ref`), social click tags, in-app browsers, and reloads.
 - **Lightweight Bot Detection Checks.** Runs quick browser checks to spot headless or automated tools and tags those visits for the dashboard — without slowing down or blocking any visitor.
@@ -275,7 +275,7 @@ Set up the connection once before publishing managed images:
 
 Upload images in Cloudinary using the `authenticated-images` preset. In **Content Management → Cloudinary Images**, click **Browse Cloudinary images**, select a Cloudinary image in the profile or project field, and click **Save Configuration**. The first save removes legacy image URLs from the published configuration. The updated portfolio displays placeholders for legacy images until you select replacements. To replace or unpublish a photo, choose a different image or **No image** and save. Manage the source files in Cloudinary.
 
-The public portfolio serves resized WebP previews from its own origin. Original delivery URLs and credentials stay on the server. Published previews can be copied and may remain cached briefly after an image is removed.
+The public portfolio serves resized WebP previews from its own origin, with a smaller version for the profile photo. Original delivery URLs and credentials stay on the server. Published previews can be copied and may remain cached briefly after an image is removed.
 
 ---
 
